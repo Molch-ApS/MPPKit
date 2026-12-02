@@ -53,27 +53,33 @@ extension Project {
             past(d).map { DatePastLimit(what: what(), date: $0) }
         }
         if let e = check(start, "the project starts on") { return e }
+        // Names are worked out only for a date past the limit (`check`'s autoclosure): this runs on
+        // every edit and save, so a plan with nothing past it costs one comparison per date.
+        func named(_ t: ProjectTask) -> String { t.name.isEmpty ? "task \(t.rowID)" : "task \(t.rowID) “\(t.name)”" }
         for t in tasks where t.outlineLevel > 0 {
-            let name = t.name.isEmpty ? "task \(t.rowID)" : "task \(t.rowID) “\(t.name)”"
-            if let e = check(t.start, "\(name) starts on") ?? check(t.finish, "\(name) finishes on")
-                ?? check(t.actualStart, "\(name) started on") ?? check(t.actualFinish, "\(name) finished on")
-                ?? check(t.constraintDate, "the constraint date of \(name) is") ?? check(t.deadline, "the deadline of \(name) is") {
+            let name = { named(t) }
+            if let e = check(t.start, "\(name()) starts on") ?? check(t.finish, "\(name()) finishes on")
+                ?? check(t.actualStart, "\(name()) started on") ?? check(t.actualFinish, "\(name()) finished on")
+                ?? check(t.constraintDate, "the constraint date of \(name()) is") ?? check(t.deadline, "the deadline of \(name()) is") {
                 return e
             }
-            for (n, d) in t.dateFields.sorted(by: { $0.key < $1.key }) {
-                if let e = check(d, "Date\(n) of \(name) is") { return e }
+            if t.dateFields.values.contains(where: { $0 > Project.lastDate }) {
+                for (n, d) in t.dateFields.sorted(by: { $0.key < $1.key }) {
+                    if let e = check(d, "Date\(n) of \(name()) is") { return e }
+                }
             }
-            for (slot, b) in t.baselines.sorted(by: { $0.key < $1.key }) {
-                let which = slot == 0 ? "the baseline" : "baseline \(slot)"
-                if let e = check(b.start, "\(which) of \(name) starts on") ?? check(b.finish, "\(which) of \(name) finishes on") {
-                    return e
+            if t.baselines.values.contains(where: { past($0.start) != nil || past($0.finish) != nil }) {
+                for (slot, b) in t.baselines.sorted(by: { $0.key < $1.key }) {
+                    let which = slot == 0 ? "the baseline" : "baseline \(slot)"
+                    if let e = check(b.start, "\(which) of \(name()) starts on") ?? check(b.finish, "\(which) of \(name()) finishes on") {
+                        return e
+                    }
                 }
             }
         }
         for a in assignments {
-            let name = tasks.first(where: { $0.uid == a.taskUID }).map { $0.name.isEmpty ? "task \($0.rowID)" : "task \($0.rowID) “\($0.name)”" }
-                ?? "task UID \(a.taskUID)"
-            if let e = check(a.start, "an assignment on \(name) starts on") ?? check(a.finish, "an assignment on \(name) finishes on") {
+            let name = { tasks.first(where: { $0.uid == a.taskUID }).map(named) ?? "task UID \(a.taskUID)" }
+            if let e = check(a.start, "an assignment on \(name()) starts on") ?? check(a.finish, "an assignment on \(name()) finishes on") {
                 return e
             }
         }
