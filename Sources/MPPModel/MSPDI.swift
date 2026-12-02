@@ -360,9 +360,12 @@ public enum MSPDI {
     /// wall times), whole seconds, as DateFormatter's `yyyy-MM-dd'T'HH:mm:ss`
     /// in en_US_POSIX and GMT wrote it.
     static func date(_ d: Date) -> String {
-        let t = Int(d.timeIntervalSince1970.rounded(.down))
-        let days = t >= 0 ? t / 86_400 : -((-t + 86_399) / 86_400)
-        let s = t - days * 86_400
+        // Seconds stay a Double, held to years 1 to 9999: past 2038 they don't fit
+        // a 32-bit Int, and the web core's Int is 32 bits (MPP-Studio#1076).
+        let raw = d.timeIntervalSince1970
+        let t = raw.isFinite ? min(max(raw, -62_135_596_800), 253_402_300_799).rounded(.down) : 0
+        let days = Int((t / 86_400).rounded(.down))
+        let s = Int(t - Double(days) * 86_400)
         let (y, m, day) = civil(days)
         return "\(pad(y, 4))-\(pad(m, 2))-\(pad(day, 2))T\(pad(s / 3600, 2)):\(pad(s % 3600 / 60, 2)):\(pad(s % 60, 2))"
     }
@@ -380,8 +383,9 @@ public enum MSPDI {
         guard let y = num(0..<4), let m = num(5..<7), let d = num(8..<10),
               let h = num(11..<13), let mi = num(14..<16), let se = num(17..<19),
               (1...12).contains(m), d >= 1, d <= daysIn(m, y), h < 24, mi < 60, se < 60 else { return nil }
-        let seconds = days(y, m, d) * 86_400 + h * 3600 + mi * 60 + se
-        return Date(timeIntervalSince1970: TimeInterval(seconds))
+        // A Double: seconds since 1970 pass 2³¹ in 2038, and Int is 32 bits in the web core (MPP-Studio#1076).
+        let seconds = Double(days(y, m, d)) * 86_400 + Double(h * 3600 + mi * 60 + se)
+        return Date(timeIntervalSince1970: seconds)
     }
 
     static func clock(_ minutes: Int) -> String { "\(pad(minutes / 60, 2)):\(pad(minutes % 60, 2))" }
