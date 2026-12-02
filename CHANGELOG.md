@@ -3,7 +3,13 @@
 Each release is also on [GitHub](https://github.com/Molch-ApS/MPPKit/releases),
 with every pull request in it. Releases before 0.6.0 are described only there.
 
-## Unreleased
+## 0.8.0
+
+### Added
+
+- `DatePastLimit`, `Project.lastDate` (31 December 2149, the last date
+  Microsoft Project takes), `Project.datePastLimit()` and
+  `Project.trimCalendarsToLastDate()`: see Fixed.
 
 ### Changed
 
@@ -28,6 +34,17 @@ with every pull request in it. Releases before 0.6.0 are described only there.
   tool) are ended there instead.
 - Notes Project writes as CDATA are read. `XMLParser`'s CDATA was dropped,
   so a task's notes from Project's XML came in empty.
+- Project XML dates after 2038 read and write where `Int` is 32 bits.
+  `MSPDI` worked a date out as `Int` seconds since 1970, past 2³¹ after
+  2038-01-19 03:14:07, so the WebAssembly build stopped on the first such
+  date. The seconds stay a `Double` now, and writing holds a date to years 1
+  to 9999.
+- A file's numbers past 2³¹ (Project's 0xFFFFFFFF "no record", or damage)
+  don't stop the reader where `Int` is 32 bits: they're held to `Int`'s range
+  instead of trapping.
+- A compound file whose byte-order mark isn't 0xFFFE is read, as olefile
+  reads it. Compound files are always little-endian; a bad sector shift or
+  bad tables still fail.
 
 ## 0.6.2
 
