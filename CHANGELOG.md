@@ -19,6 +19,13 @@ with every pull request in it. Releases before 0.6.0 are described only there.
 
 ### Fixed
 
+- A plan with a date after 31 December 2149, the last date Microsoft Project
+  takes, is refused in words (`DatePastLimit`, which names the date and what
+  holds it) by the XML reader and by `MPP14Writer`. The `.mpp` file's day
+  numbers end in mid-2163, so such a plan was saved without any tasks, and
+  past about 2392 its minutes overflowed 32 bits and stopped the WebAssembly
+  build. Calendar exceptions past the limit (a holiday "to 2999" from another
+  tool) are ended there instead.
 - Notes Project writes as CDATA are read. `XMLParser`'s CDATA was dropped,
   so a task's notes from Project's XML came in empty.
 
