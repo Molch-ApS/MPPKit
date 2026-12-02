@@ -3,6 +3,15 @@
 Each release is also on [GitHub](https://github.com/Molch-ApS/MPPKit/releases),
 with every pull request in it. Releases before 0.6.0 are described only there.
 
+## 0.8.1
+
+### Fixed
+
+- `Project.datePastLimit()` (and so `MPP14Writer.build`) no longer looks up
+  every assignment's task and sorts every task's custom dates and baselines
+  when nothing is past the limit: names are made only for the refusal. It ran
+  tasks × assignments work on every save.
+
 ## 0.8.0
 
 ### Added
