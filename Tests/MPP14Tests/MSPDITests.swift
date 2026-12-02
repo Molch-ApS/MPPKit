@@ -108,6 +108,17 @@ final class MSPDITests: XCTestCase {
         XCTAssertNil(MSPDI.parseDate("1900-02-29T00:00:00"))
     }
 
+    /// Either side of 2³¹ seconds and on to the last year XML holds: the web core's Int is
+    /// 32 bits, and a plan finishing after 2038 crashed it (MPP-Studio#1076).
+    func testDatesPast2038() {
+        for s in ["2038-01-19T03:14:07", "2038-01-19T03:14:08", "2106-02-07T06:28:16", "9999-12-31T23:59:59", "0001-01-01T00:00:00"] {
+            XCTAssertEqual(MSPDI.parseDate(s).map(MSPDI.date), s, s)
+        }
+        XCTAssertEqual(MSPDI.date(Date(timeIntervalSince1970: 1e15)), "9999-12-31T23:59:59")
+        XCTAssertEqual(MSPDI.date(Date(timeIntervalSince1970: -1e15)), "0001-01-01T00:00:00")
+        XCTAssertEqual(MSPDI.date(Date(timeIntervalSince1970: .nan)), "1970-01-01T00:00:00")
+    }
+
     func testNumbersMatchStringFormat() {
         var values: [Double] = [0, -0.0, 1, 0.5, 0.125, 0.375, 1.005, 2.675, 99.999, 100, 1234.5678, -0.004, -0.5, 0.004, 1e9]
         for _ in 0..<20000 { values.append(Double.random(in: -1000...1000)); values.append(Double(Int.random(in: 0...100_000)) / 1000) }
