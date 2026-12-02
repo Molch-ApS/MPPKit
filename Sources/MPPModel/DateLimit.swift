@@ -8,7 +8,11 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
+#if os(WASI)
+import FoundationEssentials
+#else
 import Foundation
+#endif
 
 /// A date after 31 December 2149, the last one Microsoft Project takes (it
 /// takes 1 January 1984 to 31 December 2149). An `.mpp` can't hold one: its
