@@ -94,7 +94,14 @@ public final class MPP14Writer {
     }
 
     /// The complete `.mpp` file for `project`.
+    /// Throws `DatePastLimit` for a plan with a date after 31 December 2149, the last
+    /// Project takes: the file's day numbers end in 2163 (a later plan saved without
+    /// its tasks) and its minutes pass 32 bits about 2392 (MPP-Studio#1079). Calendar
+    /// exceptions past it are ended there.
     public func build(_ project: Project) throws -> [UInt8] {
+        if let past = project.datePastLimit() { throw past }
+        var project = project
+        project.trimCalendarsToLastDate()
         let session = try Session(templateBytes: templateBytes, options: options)
         return try session.build(project)
     }

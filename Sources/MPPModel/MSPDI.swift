@@ -335,6 +335,10 @@ public enum MSPDI {
         }
         p.relations.removeAll { !taskUIDs.contains($0.predUID) || !taskUIDs.contains($0.succUID) }
         p.inferSplitGaps()
+        // Microsoft Project takes dates to 31 December 2149, and an .mpp holds none later
+        // (MPP-Studio#1079): a calendar's exceptions end there, anything else is refused.
+        p.trimCalendarsToLastDate()
+        if let past = p.datePastLimit() { throw past }
         return p
     }
 

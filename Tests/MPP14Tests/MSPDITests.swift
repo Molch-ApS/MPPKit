@@ -119,6 +119,67 @@ final class MSPDITests: XCTestCase {
         XCTAssertEqual(MSPDI.date(Date(timeIntervalSince1970: .nan)), "1970-01-01T00:00:00")
     }
 
+    /// Microsoft Project takes dates to 31 December 2149, and an .mpp holds none later:
+    /// 2149 opens and saves with its tasks; later is refused in words where it comes in
+    /// and by the writer, never saved as a file without its tasks; a calendar's
+    /// exceptions past it end there (MPP-Studio#1079).
+    func testDatesPast2149() throws {
+        func xml(projectFinish: String? = nil, finish: String, deadline: String? = nil, exceptionTo: String = "2026-12-25T23:59:00") -> Data {
+            Data("""
+            <?xml version="1.0" encoding="UTF-8"?>
+            <Project xmlns="http://schemas.microsoft.com/project"><Name>Limit</Name><StartDate>2026-12-07T08:00:00</StartDate>\(projectFinish.map { "<FinishDate>\($0)</FinishDate>" } ?? "")<CalendarUID>1</CalendarUID>
+             <Calendars><Calendar><UID>1</UID><Name>Standard</Name><IsBaseCalendar>1</IsBaseCalendar><Exceptions><Exception>
+              <TimePeriod><FromDate>2026-12-25T00:00:00</FromDate><ToDate>\(exceptionTo)</ToDate></TimePeriod><Name>Holiday</Name><DayWorking>0</DayWorking>
+             </Exception></Exceptions></Calendar></Calendars>
+             <Tasks>
+              <Task><UID>1</UID><ID>1</ID><Name>Start</Name><OutlineLevel>1</OutlineLevel><Start>2026-12-07T08:00:00</Start><Finish>2026-12-07T17:00:00</Finish><Duration>PT8H0M0S</Duration></Task>
+              <Task><UID>2</UID><ID>2</ID><Name>Handover</Name><OutlineLevel>1</OutlineLevel><Start>\(finish.prefix(10))T08:00:00</Start><Finish>\(finish)</Finish><Duration>PT8H0M0S</Duration>\(deadline.map { "<Deadline>\($0)</Deadline>" } ?? "")</Task>
+             </Tasks></Project>
+            """.utf8)
+        }
+        func refusal(_ data: Data) -> String? {
+            do { _ = try MSPDI.project(from: data); return nil } catch let e as DatePastLimit { return e.description } catch { return "\(error)" }
+        }
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("Samples/Blank-Template.mpp")
+        let writer = try MPP14Writer(template: [UInt8](try Data(contentsOf: url)))
+
+        let last = try MSPDI.project(from: xml(projectFinish: "2149-12-31T17:00:00", finish: "2149-12-31T17:00:00"))
+        let back = try MPP14File(bytes: try writer.build(last)).readProject()
+        XCTAssertEqual(back.tasks.filter { $0.outlineLevel > 0 }.map(\.name), ["Start", "Handover"])
+        XCTAssertEqual(back.tasks.last?.finish.map(MSPDI.date), "2149-12-31T17:00:00")
+
+        for finish in ["2150-01-01T17:00:00", "2164-03-03T17:00:00", "2400-06-30T17:00:00", "9999-12-31T17:00:00"] {
+            let said = refusal(xml(finish: finish))
+            XCTAssertEqual(said?.hasPrefix("task 2 “Handover” starts on"), true, said ?? finish)
+            XCTAssertEqual(said?.hasSuffix(", after 31 December 2149, the last date Microsoft Project can hold"), true, said ?? finish)
+        }
+        XCTAssertEqual(refusal(xml(projectFinish: "2150-06-30T17:00:00", finish: "2027-01-08T17:00:00")),
+                       "the project finishes on 30 June 2150, after 31 December 2149, the last date Microsoft Project can hold")
+        XCTAssertEqual(refusal(xml(finish: "2027-01-08T17:00:00", deadline: "2150-01-01T17:00:00")),
+                       "the deadline of task 2 “Handover” is 1 January 2150, after 31 December 2149, the last date Microsoft Project can hold")
+
+        // A plan that got there another way (an edit, a typed date) isn't written at all.
+        for year in [2150, 2164, 2400] {
+            var p = last
+            p.tasks[p.tasks.count - 1].finish = MPPTime.date(year, 6, 30, 17)
+            XCTAssertThrowsError(try writer.build(p), "\(year)") { e in
+                XCTAssertEqual((e as? DatePastLimit)?.what, "task 2 “Handover” finishes on", "\(e)")
+            }
+        }
+
+        // A holiday "to 2999" ends with Project's last day, and the plan opens.
+        let trimmed = try MSPDI.project(from: xml(finish: "2027-01-08T17:00:00", exceptionTo: "2999-12-31T23:59:00"))
+        XCTAssertEqual(trimmed.calendar?.exceptions.first?.lastDay, MPPTime.date(2149, 12, 31))
+        XCTAssertNoThrow(try writer.build(trimmed))
+
+        // Project's own files hold no date past it: "no value" stays no value.
+        for name in ["Blank-Template", "MPPKit-Feature-Sample", "MPPKit-Diagnostic"] {
+            let file = url.deletingLastPathComponent().appendingPathComponent("\(name).mpp")
+            XCTAssertNil(try MPP14File(bytes: [UInt8](try Data(contentsOf: file))).readProject().datePastLimit(), name)
+        }
+    }
+
     func testNumbersMatchStringFormat() {
         var values: [Double] = [0, -0.0, 1, 0.5, 0.125, 0.375, 1.005, 2.675, 99.999, 100, 1234.5678, -0.004, -0.5, 0.004, 1e9]
         for _ in 0..<20000 { values.append(Double.random(in: -1000...1000)); values.append(Double(Int.random(in: 0...100_000)) / 1000) }
