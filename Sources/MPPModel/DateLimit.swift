@@ -43,16 +43,16 @@ extension Project {
     public static let lastDate = Date(timeIntervalSince1970: Double(MSPDI.days(2149, 12, 31)) * 86_400 + 86_399)
 
     /// The first date in the plan after `lastDate`, and what holds it; nil when
-    /// there is none. The project's dates, then each task's (its own, actual,
-    /// constraint, deadline, custom dates and baselines), then the assignments'.
+    /// there is none. The project's start, each task's dates (its own, actual,
+    /// constraint, deadline, custom dates and baselines), the assignments', then
+    /// the project's finish and status date.
     /// Calendar exceptions aren't counted: `trimCalendarsToLastDate` ends them.
     public func datePastLimit() -> DatePastLimit? {
         func past(_ d: Date?) -> Date? { d.flatMap { $0 > Project.lastDate ? $0 : nil } }
         func check(_ d: Date?, _ what: @autoclosure () -> String) -> DatePastLimit? {
             past(d).map { DatePastLimit(what: what(), date: $0) }
         }
-        if let e = check(start, "the project starts on") ?? check(finish, "the project finishes on")
-            ?? check(statusDate, "the project’s status date is") { return e }
+        if let e = check(start, "the project starts on") { return e }
         for t in tasks where t.outlineLevel > 0 {
             let name = t.name.isEmpty ? "task \(t.rowID)" : "task \(t.rowID) “\(t.name)”"
             if let e = check(t.start, "\(name) starts on") ?? check(t.finish, "\(name) finishes on")
@@ -77,7 +77,8 @@ extension Project {
                 return e
             }
         }
-        return nil
+        // Last: the project's finish follows from its tasks, so a task names the cause first.
+        return check(finish, "the project finishes on") ?? check(statusDate, "the project’s status date is")
     }
 
     /// Calendar exceptions ended at `lastDate`, and those that start after it
