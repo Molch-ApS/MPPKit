@@ -223,9 +223,11 @@ public final class MPP14File {
             if let gaps = splits[project.tasks[i].uid] { project.tasks[i].splits = gaps }
         }
         project.resources = resources
-        // Nor is an assignment to a task that is gone.
+        // Nor is an assignment to a task that is gone, or to a resource left out above
+        // (one with no name, which Project allows): the writer refuses those (MPP Studio #1125).
         let taskUIDs = Set(tasks.map(\.uid))
-        project.assignments = assignments.filter { taskUIDs.contains($0.taskUID) }
+        project.assignments = assignments
+        project.dropStrayAssignments()
         // A link to a task that is gone (deleted, its record left behind) is
         // not part of the plan; Project ignores it too.
         project.relations = relations.filter { taskUIDs.contains($0.predUID) && taskUIDs.contains($0.succUID) }

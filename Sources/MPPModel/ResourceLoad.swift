@@ -38,8 +38,9 @@ public extension Project {
     ///
     /// Weeks are calendar weeks starting from the resource's first assignment, so
     /// the series is comparable between people: 1.0 means full, 1.6 means booked
-    /// six tenths beyond what they have.
-    func weeklyLoad(of resource: Resource, limit: Int = 260) -> [Double] {
+    /// six tenths beyond what they have. `firstWeekday` is the day weeks start on,
+    /// as Foundation counts (1 Sunday, 2 Monday, the default: ISO 8601).
+    func weeklyLoad(of resource: Resource, limit: Int = 260, firstWeekday: Int = 2) -> [Double] {
         let assignments = assignments.filter { $0.resourceUID == resource.uid }
         guard !assignments.isEmpty else { return [] }
         let byUID = Dictionary(uniqueKeysWithValues: tasks.map { ($0.uid, $0) })
@@ -47,11 +48,11 @@ public extension Project {
         let finishes = assignments.compactMap { byUID[$0.taskUID]?.finish }
         guard let first = starts.min(), let last = finishes.max() else { return [] }
 
-        // Wall-clock dates are stored as UTC; weeks start on Monday (ISO 8601),
-        // so the load is the same on every device, whatever its region.
+        // Wall-clock dates are stored as UTC; weeks start on Monday (ISO 8601) unless
+        // the person chose otherwise, so the load is the same on every device.
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(secondsFromGMT: 0)!
-        calendar.firstWeekday = 2
+        calendar.firstWeekday = (1...7).contains(firstWeekday) ? firstWeekday : 2
         var week = calendar.dateInterval(of: .weekOfYear, for: first)?.start ?? first
         var out: [Double] = []
         while week <= last, out.count < limit {

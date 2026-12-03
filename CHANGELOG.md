@@ -3,6 +3,22 @@
 Each release is also on [GitHub](https://github.com/Molch-ApS/MPPKit/releases),
 with every pull request in it. Releases before 0.6.0 are described only there.
 
+## 0.8.2
+
+### Added
+
+- `Project.dropStrayAssignments()`: drops assignments to a task or resource
+  the plan doesn't have.
+- `Project.weeklyLoad(of:limit:firstWeekday:)`: the day weeks start on
+  (Foundation's 1 Sunday, 2 Monday). The default stays Monday (ISO 8601).
+
+### Fixed
+
+- `MPP14File.readProject()` dropped assignments to a task that is gone but kept
+  those to a resource it leaves out (one with no name, which Project allows),
+  and `MPP14Writer.build` refused the plan with "assignment references unknown
+  resource". Now both go, as `MSPDI` does.
+
 ## 0.8.1
 
 ### Fixed
