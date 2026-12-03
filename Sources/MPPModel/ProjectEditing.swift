@@ -550,3 +550,15 @@ extension Project {
         return moved
     }
 }
+
+public extension Project {
+    /// Drops assignments to a task or resource the plan doesn't have. The .mpp reader
+    /// leaves out a resource with no name (which Project allows) and a task that is
+    /// gone, and the writer refuses an assignment to either ("assignment references
+    /// unknown resource"): MPP Studio #1125, where such a plan opened and then couldn't
+    /// be saved. MSPDI drops them the same way.
+    mutating func dropStrayAssignments() {
+        let tasks = Set(self.tasks.map(\.uid)), resources = Set(self.resources.map(\.uid))
+        assignments.removeAll { !tasks.contains($0.taskUID) || !resources.contains($0.resourceUID) }
+    }
+}

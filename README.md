@@ -75,7 +75,7 @@ Swift Package Manager:
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/Molch-ApS/MPPKit.git", from: "0.8.1"),
+    .package(url: "https://github.com/Molch-ApS/MPPKit.git", from: "0.8.2"),
 ],
 targets: [
     .target(name: "MyApp", dependencies: ["MPPKit"]),

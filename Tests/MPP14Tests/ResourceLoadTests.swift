@@ -27,6 +27,29 @@ final class ResourceLoadTests: XCTestCase {
         return p
     }
 
+    /// The week a resource's load is counted in follows the first weekday asked for
+    /// (MPP Studio #1120): Monday by default, Sunday when the person chose it.
+    func testWeeklyLoadStartsOnTheChosenWeekday() {
+        // 2 Nov 2026 was a Monday. A task Sunday 8 to Saturday 14 Nov at 100%.
+        var p = plan(maxUnits: 1, [])
+        p.tasks = [ProjectTask(uid: 1, name: "Sun to Sat", start: d(8), finish: d(14, 17))]
+        p.assignments = [Assignment(taskUID: 1, resourceUID: 1, units: 1)]
+        let crew = p.resources[0]
+        let monday = p.weeklyLoad(of: crew), sunday = p.weeklyLoad(of: crew, firstWeekday: 1)
+        XCTAssertEqual(monday.count, 2, "Monday weeks: the Sunday in one, the rest in the next")
+        XCTAssertEqual(sunday.count, 1, "Sunday weeks: all in one")
+        XCTAssertEqual(p.weeklyLoad(of: crew, firstWeekday: 9), monday, "a weekday that doesn't exist is Monday")
+    }
+
+    /// An assignment to a resource or task the plan doesn't have is dropped, the rest kept
+    /// (MPP Studio #1125: the writer refuses one).
+    func testStrayAssignmentsAreDropped() {
+        var p = plan(maxUnits: 1, [(1, 2, 4, 1)])
+        p.assignments += [Assignment(taskUID: 1, resourceUID: 4, units: 1), Assignment(taskUID: 99, resourceUID: 1, units: 1)]
+        p.dropStrayAssignments()
+        XCTAssertEqual(p.assignments.map { "\($0.taskUID):\($0.resourceUID)" }, ["1:1"])
+    }
+
     func testOneTaskAboveMaxUnitsIsOverAllocated() {
         // 300% for three days of a week: the week's average is under 200%, the days are not.
         let p = plan(maxUnits: 2, [(1, 2, 4, 3)])
