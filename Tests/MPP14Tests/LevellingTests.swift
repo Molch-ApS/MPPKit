@@ -240,8 +240,9 @@ final class LevellingTests: XCTestCase {
         #if os(macOS)
         var plan = try file("half-time-b.mpp")
         try plan.levelResources()
+        let expected = try file("half-time-c.mpp")
         XCTExpectFailure("Project splits an assignment above Max Units into half-day work; MPPKit does not create splits") {
-            assertSame(plan, try file("half-time-c.mpp"), scenario: "half-time", block: "after levelling")
+            assertSame(plan, expected, scenario: "half-time", block: "after levelling")
         }
         #else
         throw XCTSkip("Linux XCTest lacks XCTExpectFailure; known difference: Project splits an assignment above Max Units into half-day work, MPPKit does not create splits")
