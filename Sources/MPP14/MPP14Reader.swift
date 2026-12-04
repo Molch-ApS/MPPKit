@@ -269,6 +269,7 @@ public final class MPP14File {
         if let raw = props[MPP.PropsKey.splitInProgressTasks], let v = BinaryReader(raw).u16(at: 0) {
             project.splitsInProgressTasks = v != 0
         }
+        OptionItems.read(props, view: root.streamIfPresent(path: "   214/Props").map(MPP.parseProps), into: &project)
         Self.applyDocumentProperties(to: &project, root: root)
         // What Project has no field for: in custom properties, or in the
         // streams files written before kept it in. The properties are

@@ -75,7 +75,7 @@ Swift Package Manager:
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/Molch-ApS/MPPKit.git", from: "0.9.0"),
+    .package(url: "https://github.com/Molch-ApS/MPPKit.git", from: "0.10.0"),
 ],
 targets: [
     .target(name: "MyApp", dependencies: ["MPPKit"]),
@@ -177,6 +177,13 @@ Swift (`Crypto.swift`), so it also runs where no system library does, such as
 WebAssembly. `ProtectionTests` checks it against a plan Project protected, and
 Project opens the files MPPKit protects with the same passwords.
 
+Project's options for a plan (File › Options and Project Information) are
+read and written: the scheduling options the scheduler follows (honor
+constraint dates, split in-progress tasks, the critical slack limit, multiple
+critical paths) on `Project`, and the rest in `ProjectOptions`. Project read
+back every option from plans MPPKit wrote; `ProjectOptionsTests` checks the
+bytes against a plan Project saved with all of them changed.
+
 Also: Microsoft Project XML (MSPDI) export and import (`MSPDI`), with the same
 fields, for tools and Project versions that do not read `.mpp`. Files from
 Project 2007 and earlier are recognised and refused with a clear message
@@ -208,9 +215,10 @@ Two things Project enforces that the writer does not check:
 backward pass for late dates, and as-late-as-possible tasks placed at their
 late dates. Float and the critical path follow Project (`Float.swift`): total
 float is the smaller of start and finish float **in working time** on the
-task's calendar, and a task is critical at float ≤ 0 — negative float from a
-missed deadline included. Progress follows Project too: finished work has no
-float and holds nothing back; work under way has its late start at its actual
+task's calendar, and a task is critical at float ≤ the plan's critical slack
+limit (0 by default) — negative float from a missed deadline included. With
+multiple critical paths, the end of every chain is critical. Progress follows
+Project too: finished work has no float and holds nothing back; work under way has its late start at its actual
 start, float only at its finish, and holds its predecessors only to where its
 own work has reached. It leaves `SNLT`/`FNLT` conflicts to Project and does no
 resource levelling or effort-driven scheduling.

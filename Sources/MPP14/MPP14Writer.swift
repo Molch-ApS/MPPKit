@@ -1144,6 +1144,10 @@ private final class Session {
         if props.values[MPP.PropsKey.title] != nil {
             props.values[MPP.PropsKey.title] = Array(MPP.encodeUnicode(project.title).dropLast(2)) + [0, 0, 0, 0]
         }
+        var viewProps = root.streamIfPresent(path: "\(W.View.storage)/Props").map(MPP.parseProps)
+        let viewBefore = viewProps.map(MPP.buildProps)
+        OptionItems.write(project, into: &props, view: &viewProps)
+        if let v = viewProps.map(MPP.buildProps), v != viewBefore { root.setStream(path: "\(W.View.storage)/Props", v) }
         set("Props", MPP.buildProps(props))
 
         // ---- view state ----------------------------------------------------------

@@ -155,6 +155,9 @@ extension Project {
     /// so move — dates Project calculated.
     public func hasSameSchedulingInputs(as other: Project) -> Bool {
         guard start == other.start, minutesPerDay == other.minutesPerDay,
+              honorsConstraintDates == other.honorsConstraintDates,
+              splitsInProgressTasks == other.splitsInProgressTasks,
+              multipleCriticalPaths == other.multipleCriticalPaths,
               calendar == other.calendar, calendars == other.calendars,
               relations == other.relations, tasks.count == other.tasks.count,
               resourceCalendars == other.resourceCalendars else { return false }
