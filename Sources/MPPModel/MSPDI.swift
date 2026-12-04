@@ -42,7 +42,8 @@ public enum MSPDI {
         x.leaf("ScheduleFromStart", (options.schedulesFromStart ?? true) ? "1" : "0")
         x.leaf("StartDate", date(p.start))
         if let f = p.finish ?? p.tasks.compactMap(\.finish).max() { x.leaf("FinishDate", date(f)) }
-        if let m = options.fiscalYearStartMonth, (1...12).contains(m) { x.leaf("FYStartDate", date(MPPTime.date(2000, m, 1))) }
+        // A month number, not a date: Project 2010's own XML writes 1 ... 12.
+        if let m = options.fiscalYearStartMonth, (1...12).contains(m) { x.leaf("FYStartDate", "\(m)") }
         x.leaf("CriticalSlackLimit", "\(Int(max(0, min(9_999, p.criticalSlackDays.rounded()))))")
         if let d = options.currencyDigits, (0...9).contains(d) { x.leaf("CurrencyDigits", "\(d)") }
         if let c = p.currencySymbol { x.leaf("CurrencySymbol", c) }
@@ -55,9 +56,12 @@ public enum MSPDI {
         x.leaf("DaysPerMonth", "\(p.daysPerMonth)")
         if let t = options.defaultTaskType { x.leaf("DefaultTaskType", "\(taskTypeCode(t))") }
         if let u = options.durationUnit { x.leaf("DurationFormat", "\(entryUnitCode(u))") }
-        if let u = options.workUnit { x.leaf("WorkFormat", "\(entryUnitCode(u))") }
-        x.leaf("HonorConstraints", p.honorsConstraintDates ? "1" : "0")
-        if let m = options.earnedValueMethod { x.leaf("EarnedValueMethod", "\(earnedValueMethodCode(m))") }
+        // WorkFormat uses the .mpp's work-unit codes (1 minute ... 5 month), not
+        // the TimeUnit codes DurationFormat uses (3 minute ... 11 month).
+        if let u = options.workUnit { x.leaf("WorkFormat", "\(workUnitCode(u))") }
+        // Project's importer keeps the .mpp's inverted item: 0 means tasks honour
+        // their constraint dates, 1 means they ignore them.
+        x.leaf("HonorConstraints", p.honorsConstraintDates ? "0" : "1")
         x.leaf("MultipleCriticalPaths", p.multipleCriticalPaths ? "1" : "0")
         if let v = options.newTasksEffortDriven { x.leaf("NewTasksEffortDriven", v ? "1" : "0") }
         if let v = options.newTasksEstimated { x.leaf("NewTasksEstimated", v ? "1" : "0") }
@@ -68,9 +72,15 @@ public enum MSPDI {
         if let b = options.earnedValueBaseline, (0...10).contains(b) { x.leaf("BaselineForEarnedValue", "\(b)") }
         if let s = p.statusDate { x.leaf("StatusDate", date(s)) }
         if let v = options.autolinksTasks { x.leaf("Autolink", v ? "1" : "0") }
+        // Project always writes NewTasksAreManual: an absent element opens as
+        // manual, so nil must still say 0 (automatic).
+        x.leaf("NewTasksAreManual", (options.newTasksManual ?? false) ? "1" : "0")
+        // Project reads its default task earned value method from
+        // DefaultTaskEVMethod; the older EarnedValueMethod element is ignored.
+        if let m = options.earnedValueMethod { x.leaf("DefaultTaskEVMethod", "\(earnedValueMethodCode(m))") }
         if let v = options.calculatesActualCosts { x.leaf("ActualsInSync", v ? "1" : "0") }
-        if let v = options.newTasksManual { x.leaf("NewTasksAreManual", v ? "1" : "0") }
-        if let v = options.showsProjectSummaryTask { x.leaf("ShowProjectSummaryTask", v ? "1" : "0") }
+        // MSPDI has no project-summary-task setting (Project ignores the
+        // element; it is a .mpp view property), so it is not written.
 
         // Text field names.
         let aliases = p.fieldAliases.compactMap { key, name -> (Int, String)? in
@@ -130,8 +140,9 @@ public enum MSPDI {
             x.leaf("EffortDriven", t.effortDriven ? "1" : "0")
             x.leaf("LevelAssignments", t.levelAssignments ? "1" : "0")
             x.leaf("LevelingCanSplit", t.levelingCanSplit ? "1" : "0")
-            x.leaf("LevelingDelay", "\(Int.clamped(t.levelingDelay * 10))")
-            x.leaf("LevelingDelayFormat", "\(unitCode(t.levelingDelayUnits))")
+            let delay = levelingDelayValue(t.levelingDelay, units: t.levelingDelayUnits, p)
+            x.leaf("LevelingDelay", "\(delay.value)")
+            x.leaf("LevelingDelayFormat", "\(delay.format)")
             if let d = t.preleveledStart { x.leaf("PreLeveledStart", date(d)) }
             if let d = t.preleveledFinish { x.leaf("PreLeveledFinish", date(d)) }
             if !t.notes.isEmpty { x.leaf("Notes", t.notes) }
@@ -189,9 +200,11 @@ public enum MSPDI {
             x.leaf("UID", "\(a.uid == 0 ? i + 1 : a.uid)")
             x.leaf("TaskUID", "\(a.taskUID)")
             x.leaf("ResourceUID", "\(a.resourceUID)")
-            x.leaf("LevelingDelay", "\(Int.clamped(a.levelingDelay * 10))")
-            // The assignment's delay is always in working days; the model has no unit word for it.
-            x.leaf("LevelingDelayFormat", "7")
+            // The assignment's delay is in working days; the model has no unit
+            // word for it, so a part-day delay falls back to minutes.
+            let delay = levelingDelayValue(a.levelingDelay, units: "d", p)
+            x.leaf("LevelingDelay", "\(delay.value)")
+            x.leaf("LevelingDelayFormat", "\(delay.format)")
             x.leaf("Units", fixed2(a.units))
             let hours = a.workHours > 0 ? a.workHours
                 : (p.task(uid: a.taskUID).map { $0.durationDays * Double(p.minutesPerDay) / 60 * a.units } ?? 0)
@@ -272,14 +285,15 @@ public enum MSPDI {
         if let v = tree["DefaultStartTime"].flatMap(parseClock) { p.defaultStartTime = v }
         if let v = tree["DefaultFinishTime"].flatMap(parseClock) { p.defaultFinishTime = v }
         p.currencySymbol = tree["CurrencySymbol"]
-        p.honorsConstraintDates = tree["HonorConstraints"].map { $0 == "1" } ?? p.honorsConstraintDates
+        // Inverted, as Project's own XML writes it: 0 honours constraints.
+        p.honorsConstraintDates = tree["HonorConstraints"].map { $0 == "0" } ?? p.honorsConstraintDates
         p.splitsInProgressTasks = tree["SplitsInProgressTasks"].map { $0 == "1" } ?? p.splitsInProgressTasks
         p.multipleCriticalPaths = tree["MultipleCriticalPaths"].map { $0 == "1" } ?? p.multipleCriticalPaths
         if let v = tree["CriticalSlackLimit"].flatMap(Int.init) { p.criticalSlackDays = Double(v) }
 
         var options = ProjectOptions()
         options.schedulesFromStart = tree["ScheduleFromStart"].map { $0 == "1" }
-        if let d = dateOf(tree["FYStartDate"]) { options.fiscalYearStartMonth = month(d) }
+        if let m = tree["FYStartDate"].flatMap(Int.init), (1...12).contains(m) { options.fiscalYearStartMonth = m }
         if let d = tree["WeekStartDay"].flatMap(Int.init), (0...6).contains(d) { options.firstWeekday = d + 1 }
         options.fiscalYearNamedByStart = tree["FiscalYearStart"].map { $0 == "1" }
         options.currencyPosition = tree["CurrencySymbolPosition"].flatMap(Int.init).flatMap(currencyPositionLabel)
@@ -287,15 +301,18 @@ public enum MSPDI {
         options.defaultTaskType = tree["DefaultTaskType"].flatMap(Int.init).flatMap(taskTypeLabel)
         options.newTasksEffortDriven = tree["NewTasksEffortDriven"].map { $0 == "1" }
         options.newTasksEstimated = tree["NewTasksEstimated"].map { $0 == "1" }
-        options.newTasksManual = tree["NewTasksAreManual"].map { $0 == "1" }
+        // An absent element opens as manual in Project, so that is the default.
+        options.newTasksManual = tree["NewTasksAreManual"].map { $0 == "1" } ?? true
         options.durationUnit = tree["DurationFormat"].flatMap(Int.init).flatMap(entryUnitLabel)
-        options.workUnit = tree["WorkFormat"].flatMap(Int.init).flatMap(entryUnitLabel)
+        options.workUnit = tree["WorkFormat"].flatMap(Int.init).flatMap(workUnitLabel)
         options.autolinksTasks = tree["Autolink"].map { $0 == "1" }
-        options.earnedValueMethod = tree["EarnedValueMethod"].flatMap(Int.init).flatMap(earnedValueMethodLabel)
+        options.earnedValueMethod = (tree["DefaultTaskEVMethod"] ?? tree["EarnedValueMethod"])
+            .flatMap(Int.init).flatMap(earnedValueMethodLabel)
         if let b = tree["BaselineForEarnedValue"].flatMap(Int.init), (0...10).contains(b) { options.earnedValueBaseline = b }
         options.calculatesActualCosts = tree["ActualsInSync"].map { $0 == "1" }
         options.spreadsActualCostToStatusDate = tree["SpreadActualCost"].map { $0 == "1" }
-        options.showsProjectSummaryTask = tree["ShowProjectSummaryTask"].map { $0 == "1" }
+        // ShowProjectSummaryTask is not an MSPDI element: Project ignores it,
+        // so the option stays nil when read from XML.
         p.options = options
         for a in tree.child("ExtendedAttributes")?.children("ExtendedAttribute") ?? [] {
             if let id = a["FieldID"].flatMap(Int.init), let n = textNumber(id), let alias = a["Alias"], !alias.isEmpty {
@@ -356,8 +373,9 @@ public enum MSPDI {
             task.earlyFinish = dateOf(t["EarlyFinish"])
             task.levelAssignments = t["LevelAssignments"].map { $0 == "1" } ?? true
             task.levelingCanSplit = t["LevelingCanSplit"].map { $0 == "1" } ?? true
-            task.levelingDelay = Double(t["LevelingDelay"].flatMap(Int.init) ?? 0) / 10
-            if let c = t["LevelingDelayFormat"].flatMap(Int.init) { task.levelingDelayUnits = levelingDelayUnits(c) }
+            let delayFormat = t["LevelingDelayFormat"].flatMap(Int.init) ?? 8
+            task.levelingDelay = Double(t["LevelingDelay"].flatMap(Int.init) ?? 0) * levelingDelayMinutes(delayFormat, p)
+            task.levelingDelayUnits = levelingDelayUnits(delayFormat)
             task.preleveledStart = dateOf(t["PreLeveledStart"])
             task.preleveledFinish = dateOf(t["PreLeveledFinish"])
             task.notes = t["Notes"] ?? ""
@@ -403,7 +421,8 @@ public enum MSPDI {
             asg.uid = a["UID"].flatMap(Int.init) ?? 0
             asg.units = a["Units"].flatMap(Double.init) ?? 1
             asg.workHours = Double(a["Work"].flatMap(parseDuration) ?? 0) / 60
-            asg.levelingDelay = Double(a["LevelingDelay"].flatMap(Int.init) ?? 0) / 10
+            let delayFormat = a["LevelingDelayFormat"].flatMap(Int.init) ?? 7
+            asg.levelingDelay = Double(a["LevelingDelay"].flatMap(Int.init) ?? 0) * levelingDelayMinutes(delayFormat, p)
             p.assignments.append(asg)
         }
         p.relations.removeAll { !taskUIDs.contains($0.predUID) || !taskUIDs.contains($0.succUID) }
@@ -509,12 +528,6 @@ public enum MSPDI {
         if m == 2 { return (y % 4 == 0 && y % 100 != 0) || y % 400 == 0 ? 29 : 28 }
         return [4, 6, 9, 11].contains(m) ? 30 : 31
     }
-    /// The calendar month (1...12) of a wall-clock date, as `civil` gives it.
-    static func month(_ date: Date) -> Int {
-        let t = date.timeIntervalSince1970
-        let seconds = t.isFinite ? t.rounded(.down) : 0
-        return civil(Int((seconds / 86_400).rounded(.down))).1
-    }
     static func parseClock(_ s: String) -> Int? {
         let parts = s.split(separator: ":").compactMap { Int($0) }
         return parts.count >= 2 ? parts[0] * 60 + parts[1] : nil
@@ -574,12 +587,20 @@ public enum MSPDI {
         [0: .fixedUnits, 1: .fixedDuration, 2: .fixedWork][code]
     }
     /// The entry units are the five working time units only (the file never
-    /// stores an elapsed one), as `DurationFormat`/`WorkFormat` codes.
+    /// stores an elapsed one), as `DurationFormat` codes.
     static func entryUnitCode(_ u: ProjectOptions.EntryUnit) -> Int {
         [.minutes: 3, .hours: 5, .days: 7, .weeks: 9, .months: 11][u] ?? 7
     }
     static func entryUnitLabel(_ code: Int) -> ProjectOptions.EntryUnit? {
         [3: .minutes, 5: .hours, 7: .days, 9: .weeks, 11: .months][code]
+    }
+    /// `WorkFormat` uses the .mpp's own work-unit codes, not `DurationFormat`'s:
+    /// 1 minute, 2 hour, 3 day, 4 week, 5 month.
+    static func workUnitCode(_ u: ProjectOptions.EntryUnit) -> Int {
+        [.minutes: 1, .hours: 2, .days: 3, .weeks: 4, .months: 5][u] ?? 3
+    }
+    static func workUnitLabel(_ code: Int) -> ProjectOptions.EntryUnit? {
+        [1: .minutes, 2: .hours, 3: .days, 4: .weeks, 5: .months][code]
     }
     static func earnedValueMethodCode(_ m: ProjectOptions.EarnedValueMethod) -> Int {
         m == .percentComplete ? 0 : 1
@@ -590,6 +611,32 @@ public enum MSPDI {
     /// `LevelingDelayFormat`'s code: even is elapsed, odd is working time. The
     /// model keeps only that much in `levelingDelayUnits` ("d" / "ed").
     static func levelingDelayUnits(_ code: Int) -> String { code.isMultiple(of: 2) ? "ed" : "d" }
+    /// The minutes one `LevelingDelayFormat` unit is worth, for the plan's own
+    /// day, week and month lengths. Minutes and hours use Project's fixed
+    /// elapsed equivalents.
+    static func levelingDelayMinutes(_ code: Int, _ p: Project) -> Double {
+        switch code {
+        case 3, 4, 19, 20, 35, 36, 51, 52: return 1
+        case 5, 6, 37, 38: return 60
+        case 7, 39, 53: return Double(p.minutesPerDay)
+        case 8, 40: return 1_440
+        case 9, 41: return Double(p.minutesPerWeek)
+        case 10, 42: return 7 * 1_440
+        case 11, 43: return Double(p.minutesPerDay * p.daysPerMonth)
+        case 12, 44: return 30 * 1_440
+        default: return Double(p.minutesPerDay)
+        }
+    }
+    /// A levelling delay as MSPDI writes it: a whole count in the unit the
+    /// format names, not tenths of a minute as the .mpp stores it. A part-day
+    /// delay keeps its minutes (code 3/4) so nothing is rounded away.
+    static func levelingDelayValue(_ minutes: Double, units: String, _ p: Project) -> (value: Int, format: Int) {
+        let format = unitCode(units)
+        let per = levelingDelayMinutes(format, p)
+        let whole = minutes / per
+        if abs(whole - whole.rounded()) < 1e-6 { return (Int.clamped(whole.rounded()), format) }
+        return (Int.clamped(minutes.rounded()), units == "ed" ? 4 : 3)
+    }
 
     /// Project's field ids for Text1...Text30 (`pjTaskText1` …).
     static let textFieldIDs: [Int] = [188_743_731, 188_743_734, 188_743_737, 188_743_740, 188_743_743,

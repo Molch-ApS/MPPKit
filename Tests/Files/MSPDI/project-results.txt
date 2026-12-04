@@ -1,0 +1,72 @@
+== mspdi-full.xml
+  project ScheduleFromStart = False
+  project HonorConstraints = True
+  project MultipleCriticalPaths = True
+  project NewTasksEffortDriven =
+  project NewTasksEstimated = False
+  project SpreadActualCost =
+  project SpreadPercentCompleteToStatusDate = False
+  project DefaultTaskType = pjFixedDuration
+  project DefaultDurationUnits = pjWeek
+  project DefaultWorkUnits = pjDay
+  project CurrencyDigits = 0
+  project CurrencySymbol = kr.
+  project CurrencySymbolPosition = pjAfter
+  project WeekStartDay =
+  project FiscalYearStart =
+  project StartOnCurrentDate = False
+  project AutoLinkTasks = False
+  project AutoSplitTasks = False
+  project ShowEstimatedDuration = True
+  project NewTasksCreatedAsManual = False
+  project DisplayProjectSummaryTask = False
+  project CriticalSlackLimit =
+  project EarnedValueBaseline = pjBaseline2
+  project DefaultEarnedValueMethod = pjPercentComplete
+  project MoveCompleted = False
+  project AndMoveRemaining = False
+  app MultipleCriticalPaths =
+  app HonorConstraints =
+  app CriticalSlackLimit =
+  app AutoSplitTasks =
+  app ProjectSummaryTasks =
+  task 1 Task 1: Active=False Type=0 EffortDriven=False LevelingDelay=0 LevelingCanSplit=False LevelIndividualAssignments=False PreleveledStart=02/25/2026 08:00:00 PreleveledFinish=03/03/2026 17:00:00 EarlyStart=12/07/2026 08:00:00 EarlyFinish=12/11/2026 17:00:00 Start=11/30/2026 08:00:00 Finish=12/04/2026 17:00:00
+    assignment Worker: LevelingDelay=0 Units=1
+  resource Worker: CanLevel=False BookingType=1
+  saved by Project: out\mspdi-full-saved.mpp
+== mspdi-none.xml
+  project ScheduleFromStart = True
+  project HonorConstraints = False
+  project MultipleCriticalPaths = False
+  project NewTasksEffortDriven =
+  project NewTasksEstimated = True
+  project SpreadActualCost =
+  project SpreadPercentCompleteToStatusDate = False
+  project DefaultTaskType = pjFixedUnits
+  project DefaultDurationUnits = pjDay
+  project DefaultWorkUnits = pjHour
+  project CurrencyDigits = 2
+  project CurrencySymbol = kr.
+  project CurrencySymbolPosition = pjAfterWithSpace
+  project WeekStartDay =
+  project FiscalYearStart =
+  project StartOnCurrentDate = False
+  project AutoLinkTasks = False
+  project AutoSplitTasks = True
+  project ShowEstimatedDuration = True
+  project NewTasksCreatedAsManual = True
+  project DisplayProjectSummaryTask = False
+  project CriticalSlackLimit =
+  project EarnedValueBaseline = pjBaseline
+  project DefaultEarnedValueMethod = pjPercentComplete
+  project MoveCompleted = False
+  project AndMoveRemaining = False
+  app MultipleCriticalPaths =
+  app HonorConstraints =
+  app CriticalSlackLimit =
+  app AutoSplitTasks =
+  app ProjectSummaryTasks =
+  task 1 Task 1: Active=True Type=0 EffortDriven=False LevelingDelay=0 LevelingCanSplit=True LevelIndividualAssignments=True PreleveledStart=NA PreleveledFinish=NA EarlyStart=03/02/2026 08:00:00 EarlyFinish=03/02/2026 17:00:00 Start=03/02/2026 08:00:00 Finish=03/02/2026 17:00:00
+    assignment Worker: LevelingDelay=0 Units=1
+  resource Worker: CanLevel=True BookingType=0
+  saved by Project: out\mspdi-none-saved.mpp
