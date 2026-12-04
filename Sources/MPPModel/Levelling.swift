@@ -273,6 +273,14 @@ public extension Project {
             }
         }
         finish = tasks.compactMap(\.finish).max()
+        // Project saves each assignment with its task's dates; the resource
+        // load reads them, so a delayed task's assignments move with it.
+        let taskByUID = Dictionary(tasks.map { ($0.uid, $0) }, uniquingKeysWith: { a, _ in a })
+        for i in assignments.indices {
+            guard let task = taskByUID[assignments[i].taskUID] else { continue }
+            assignments[i].start = task.start
+            assignments[i].finish = task.finish
+        }
     }
 
     /// Clear Leveling: every task and assignment delay goes back to 0, so the
@@ -283,6 +291,12 @@ public extension Project {
             tasks[i].levelingDelay = 0
             tasks[i].levelingDelayUnits = "ed"
         }
-        for i in assignments.indices { assignments[i].levelingDelay = 0 }
+        for i in assignments.indices {
+            assignments[i].levelingDelay = 0
+            // The assignment's own dates were the levelled ones; once the
+            // scheduler restores the task's dates, it follows them again.
+            assignments[i].start = nil
+            assignments[i].finish = nil
+        }
     }
 }

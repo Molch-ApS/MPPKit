@@ -133,6 +133,9 @@ Read and written:
   driven, percent complete with actuals, task calendars, notes (RTF), custom WBS,
   Text1–30, Number1–20, Date1–10, Flag1–20, baselines 0–10 with the date
   each was saved;
+- free slack, a task's Active flag and its early dates, as Project does; the
+  scheduler follows an inactive task and measures slack against the early
+  dates;
 - baselines past 10, without limit, and each baseline's name, lock and who
   saved it, plus which one is current: in custom properties of MPPKit's own
   (`MPPKit.Baselines.000`, …), which Project keeps when it saves;
@@ -197,7 +200,8 @@ saved. Splitting an assignment whose units are above its resource's Max Units
 is not created yet; the other delayed work is moved as whole tasks.
 
 Also: Microsoft Project XML (MSPDI) export and import (`MSPDI`), with the same
-fields, for tools and Project versions that do not read `.mpp`. Files from
+fields, including the plan's options and the scheduling and levelling fields,
+for tools and Project versions that do not read `.mpp`. Files from
 Project 2007 and earlier are recognised and refused with a clear message
 (`MPPError.olderFormat`).
 
@@ -210,6 +214,27 @@ consumed at its rate (a variable rate by the day, or a fixed amount once); a
 cost resource's own amount; plus fixed cost, summaries adding up. An
 assignment's overtime work is read from the file (`Assignment.overtimeWork`);
 a changed value is not written yet.
+
+Custom field formulas are evaluated as Project evaluates them (`Formula`):
+field references and renamed fields, literals, every operator and the
+documented functions, for a task or a resource. `Project.formulaValues`
+evaluates a formula for every task with summary roll-ups, and
+`FormulaIndicator` tests a value against a graphical-indicator's criteria.
+Reading and writing a formula in a file is not there yet.
+
+Earned value is calculated as Project calculates it (`EarnedValue`):
+BCWS, BCWP, ACWP, SV, CV, CPI, SPI, EAC, VAC, TCPI and BAC, with
+`Project.earnedValue` giving them for a task (a summary rolled up from its
+children), an assignment and the whole plan, at the status date, against the
+plan's earned value baseline and each task's method and Physical % Complete.
+
+Resource load is computed as Project computes it: `Project.dailyLoad(of:)` and
+`weeklyWork(of:)` give the work day by day and week by week, `loadSpans(of:)`,
+`peakUnits(of:)` and `overAllocatedPeriods(of:)` the bookings, and
+`isOverAllocated` flags a resource whose day's work is more than Max Units
+allow. An assignment's work is spread over its working days on its resource's
+calendar and its task's calendar where it has one, flat where the model has no
+contour.
 
 Not yet modelled (kept on save, but not read into `Project` or recalculated):
 outline codes, hyperlinks, recurring tasks, and timephased assignment contours
@@ -234,8 +259,10 @@ limit (0 by default) — negative float from a missed deadline included. With
 multiple critical paths, the end of every chain is critical. Progress follows
 Project too: finished work has no float and holds nothing back; work under way has its late start at its actual
 start, float only at its finish, and holds its predecessors only to where its
-own work has reached. It leaves `SNLT`/`FNLT` conflicts to Project and does no
-resource levelling or effort-driven scheduling.
+own work has reached. A fixed-units task keeps its work when its units change,
+and an effort-driven task keeps its work when a resource is added. It leaves
+`SNLT`/`FNLT` conflicts to Project; resource levelling is a separate pass
+(`Project.levelResources`).
 
 ### Against Project's own results
 
