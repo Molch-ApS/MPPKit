@@ -3,7 +3,7 @@
 Each release is also on [GitHub](https://github.com/Molch-ApS/MPPKit/releases),
 with every pull request in it. Releases before 0.6.0 are described only there.
 
-## Unreleased
+## 0.11.0
 
 ### Added
 
