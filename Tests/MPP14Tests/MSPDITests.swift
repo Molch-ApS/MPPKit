@@ -139,9 +139,14 @@ final class MSPDITests: XCTestCase {
 
     func testOptionsAndFieldsRoundTrip() throws {
         let p = fullPlan()
-        let back = try MSPDI.project(from: MSPDI.data(p))
+        let data = MSPDI.data(p)
+        let back = try MSPDI.project(from: data)
 
-        XCTAssertEqual(back.options, p.options)
+        // MSPDI has no project-summary-task setting: Project keeps it in the
+        // .mpp view, not in the XML.
+        var expected = p.options
+        expected.showsProjectSummaryTask = nil
+        XCTAssertEqual(back.options, expected)
         XCTAssertFalse(back.honorsConstraintDates)
         XCTAssertFalse(back.splitsInProgressTasks)
         XCTAssertTrue(back.multipleCriticalPaths)
@@ -164,6 +169,25 @@ final class MSPDITests: XCTestCase {
 
         let a = try XCTUnwrap(back.assignments.first { $0.taskUID == 1 && $0.resourceUID == 1 })
         XCTAssertEqual(a.levelingDelay, 960)
+
+        // The encodings Project reads: FYStartDate is a month number,
+        // WorkFormat uses 1...5, HonorConstraints is inverted, the default
+        // earned value method is DefaultTaskEVMethod, and a levelling delay
+        // is a count in its format's unit.
+        let root = try XMLTree.parse(data)
+        XCTAssertEqual(root["FYStartDate"], "4")
+        XCTAssertEqual(root["WorkFormat"], "1")
+        XCTAssertEqual(root["HonorConstraints"], "1")
+        XCTAssertEqual(root["DefaultTaskEVMethod"], "1")
+        XCTAssertNil(root.child("EarnedValueMethod"))
+        XCTAssertNil(root.child("ShowProjectSummaryTask"))
+        XCTAssertEqual(root["NewTasksAreManual"], "0")
+        let task = try XCTUnwrap(root.child("Tasks")?.children("Task").first)
+        XCTAssertEqual(task["LevelingDelay"], "3")
+        XCTAssertEqual(task["LevelingDelayFormat"], "8")
+        let assignment = try XCTUnwrap(root.child("Assignments")?.children("Assignment").first)
+        XCTAssertEqual(assignment["LevelingDelay"], "2")
+        XCTAssertEqual(assignment["LevelingDelayFormat"], "7")
     }
 
     /// A plan with nothing set writes no new elements: `ScheduleFromStart` and
@@ -178,15 +202,17 @@ final class MSPDITests: XCTestCase {
 
         let root = try XMLTree.parse(MSPDI.data(p))
         XCTAssertEqual(root["ScheduleFromStart"], "1")
-        XCTAssertEqual(root["HonorConstraints"], "1")
+        XCTAssertEqual(root["HonorConstraints"], "0")
         XCTAssertEqual(root["MultipleCriticalPaths"], "0")
         XCTAssertEqual(root["CriticalSlackLimit"], "0")
         XCTAssertEqual(root["SplitsInProgressTasks"], "1")
+        // Project writes this one even when it is false: absent means manual.
+        XCTAssertEqual(root["NewTasksAreManual"], "0")
         for absent in ["WeekStartDay", "FYStartDate", "FiscalYearStart", "CurrencySymbolPosition",
                        "CurrencyDigits", "DefaultTaskType", "NewTasksEffortDriven", "NewTasksEstimated",
-                       "DurationFormat", "WorkFormat", "Autolink", "EarnedValueMethod",
+                       "DurationFormat", "WorkFormat", "Autolink", "EarnedValueMethod", "DefaultTaskEVMethod",
                        "BaselineForEarnedValue", "ActualsInSync", "SpreadActualCost",
-                       "NewTasksAreManual", "ShowProjectSummaryTask"] {
+                       "ShowProjectSummaryTask"] {
             XCTAssertNil(root.child(absent), absent)
         }
 
@@ -215,8 +241,10 @@ final class MSPDITests: XCTestCase {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("mspdi-options.xml")
         try MSPDI.data(p).write(to: url)
         let back = try MSPDI.project(from: Data(contentsOf: url))
+        var expected = p.options
+        expected.showsProjectSummaryTask = nil
         XCTAssertEqual(back.title, p.title)
-        XCTAssertEqual(back.options, p.options)
+        XCTAssertEqual(back.options, expected)
     }
 
     // MARK: Plain Swift instead of Foundation's formatters and XMLParser (WebAssembly build)
