@@ -27,6 +27,16 @@ with every pull request in it. Releases before 0.6.0 are described only there.
   and written, so total and free slack are measured against the dates the
   network gives rather than the dates a "no later than" constraint holds the
   task at.
+- Resource load as Project computes it: `Project.dailyLoad(of:)` and
+  `weeklyWork(of:)` (work in minutes, with the units carried at the busiest
+  moment), `loadSpans(of:)`, `peakUnits(of:)` and
+  `overAllocatedPeriods(of:)`. An assignment's work is spread over its working
+  days on its resource's calendar (and its task's calendar where it has one),
+  flat where the model has no contour. A resource is overallocated when a
+  day's work is more than Max Units allow in that day's working time (Day by
+  Day, as Project checks); `peakLoad`, `isOverAllocated`,
+  `overAllocatedTasks`, `allocationSummary` and `weeklyLoad` follow the same
+  figures.
 
 ### Changed
 
