@@ -7,6 +7,15 @@ with every pull request in it. Releases before 0.6.0 are described only there.
 
 ### Added
 
+- Resource levelling, as Project's Level Resources does it (#28, roadmap #1146
+  phase 1): `Project.levelResources(options:)` resolves over-allocations in
+  ID Only, Standard or Priority Standard order, within available slack, over a
+  date range, for committed or proposed bookings, and leaves priority 1000 and
+  resources that cannot level alone. It writes the tasks' elapsed-day delays
+  and preleveled dates as Project does, and `Project.clearLeveling()` puts
+  every delay back to 0. Checked against the plans Project saved in
+  `Tests/Files/Levelling`; splitting an assignment whose units are above its
+  resource's Max Units is not created yet.
 - Resource levelling fields, read and written, checked against a plan
   Project levelled (`Tests/Files/Leveling.mpp`):
   - `ProjectTask.levelingDelay` (minutes) with `levelingDelayUnits` (`d` or

@@ -1,0 +1,281 @@
+**********************
+**********************
+  (t: ID | Name | Start | Finish | Duration | LevelingDelay (min (format)) | Priority | LevelingCanSplit | TotalSlack | FreeSlack | Summary)
+  (a: TaskID | Resource | Start | Finish | Work | Units | LevelingDelay)
+  (r: Name | Overallocated | PeakUnits)
+== two-parallel ==
+  note: LevelingAdjustDates could not be set: COMException: Unknown name. (Exception from HRESULT: 0x80020006 (DISP_E_UNKNOWNNAME))
+  note: LevelManuallyScheduled could not be set: COMException: Unknown name. (Exception from HRESULT: 0x80020006 (DISP_E_UNKNOWNNAME))
+  -- before --
+  t 1 | A | 2027-01-04T08:00 | 2027-01-06T17:00 | 1440 | 0 min (0 edays) | 500 | True | 0 | 0
+  a 1 | Ana | 2027-01-04T08:00 | 2027-01-06T17:00 | 1440 | 1 | 0 min
+  t 2 | B | 2027-01-04T08:00 | 2027-01-05T17:00 | 960 | 0 min (0 edays) | 500 | True | 480 | 480
+  a 2 | Ana | 2027-01-04T08:00 | 2027-01-05T17:00 | 960 | 1 | 0 min
+  r Ana | True | 2
+  -- after --
+  t 1 | A | 2027-01-04T08:00 | 2027-01-06T17:00 | 1440 | 0 min (0 edays) | 500 | True | 960 | 960
+  a 1 | Ana | 2027-01-04T08:00 | 2027-01-06T17:00 | 1440 | 1 | 0 min
+  t 2 | B | 2027-01-07T08:00 | 2027-01-08T17:00 | 960 | 4320 min (3 edays) | 500 | True | 0 | 0
+  a 2 | Ana | 2027-01-07T08:00 | 2027-01-08T17:00 | 960 | 1 | 0 min
+  r Ana | False | 1
+== order-id ==
+  note: LevelingAdjustDates could not be set: COMException: Unknown name. (Exception from HRESULT: 0x80020006 (DISP_E_UNKNOWNNAME))
+  note: LevelManuallyScheduled could not be set: COMException: Unknown name. (Exception from HRESULT: 0x80020006 (DISP_E_UNKNOWNNAME))
+  -- before --
+  t 1 | A | 2027-01-04T08:00 | 2027-01-04T17:00 | 480 | 0 min (0 edays) | 500 | True | 1920 | 1920
+  a 1 | Ana | 2027-01-04T08:00 | 2027-01-04T17:00 | 480 | 1 | 0 min
+  t 2 | B | 2027-01-04T08:00 | 2027-01-05T17:00 | 960 | 0 min (0 edays) | 500 | True | 1440 | 1440
+  a 2 | Ana | 2027-01-04T08:00 | 2027-01-05T17:00 | 960 | 1 | 0 min
+  t 3 | C | 2027-01-04T08:00 | 2027-01-06T17:00 | 1440 | 0 min (0 edays) | 500 | True | 960 | 960
+  a 3 | Ana | 2027-01-04T08:00 | 2027-01-06T17:00 | 1440 | 1 | 0 min
+  t 4 | D | 2027-01-04T08:00 | 2027-01-07T17:00 | 1920 | 0 min (0 edays) | 500 | True | 480 | 480
+  a 4 | Ana | 2027-01-04T08:00 | 2027-01-07T17:00 | 1920 | 1 | 0 min
+  t 5 | E | 2027-01-04T08:00 | 2027-01-08T17:00 | 2400 | 0 min (0 edays) | 500 | True | 0 | 0
+  a 5 | Ana | 2027-01-04T08:00 | 2027-01-08T17:00 | 2400 | 1 | 0 min
+  r Ana | True | 5
+  -- after --
+  t 1 | A | 2027-01-04T08:00 | 2027-01-04T17:00 | 480 | 0 min (0 edays) | 500 | True | 6720 | 6720
+  a 1 | Ana | 2027-01-04T08:00 | 2027-01-04T17:00 | 480 | 1 | 0 min
+  t 2 | B | 2027-01-05T08:00 | 2027-01-06T17:00 | 960 | 1440 min (1 eday) | 500 | True | 5760 | 5760
+  a 2 | Ana | 2027-01-05T08:00 | 2027-01-06T17:00 | 960 | 1 | 0 min
+  t 3 | C | 2027-01-07T08:00 | 2027-01-11T17:00 | 1440 | 4320 min (3 edays) | 500 | True | 4320 | 4320
+  a 3 | Ana | 2027-01-07T08:00 | 2027-01-11T17:00 | 1440 | 1 | 0 min
+  t 4 | D | 2027-01-12T08:00 | 2027-01-15T17:00 | 1920 | 11520 min (8 edays) | 500 | True | 2400 | 2400
+  a 4 | Ana | 2027-01-12T08:00 | 2027-01-15T17:00 | 1920 | 1 | 0 min
+  t 5 | E | 2027-01-18T08:00 | 2027-01-22T17:00 | 2400 | 20160 min (14 edays) | 500 | True | 0 | 0
+  a 5 | Ana | 2027-01-18T08:00 | 2027-01-22T17:00 | 2400 | 1 | 0 min
+  r Ana | False | 1
+== order-standard ==
+  note: LevelingAdjustDates could not be set: COMException: Unknown name. (Exception from HRESULT: 0x80020006 (DISP_E_UNKNOWNNAME))
+  note: LevelManuallyScheduled could not be set: COMException: Unknown name. (Exception from HRESULT: 0x80020006 (DISP_E_UNKNOWNNAME))
+  -- before --
+  t 1 | A | 2027-01-04T08:00 | 2027-01-04T17:00 | 480 | 0 min (0 edays) | 500 | True | 1920 | 0
+  a 1 | Ana | 2027-01-04T08:00 | 2027-01-04T17:00 | 480 | 1 | 0 min
+  t 2 | B | 2027-01-05T08:00 | 2027-01-06T17:00 | 960 | 0 min (0 edays) | 500 | True | 1920 | 1920
+  a 2 | Ana | 2027-01-05T08:00 | 2027-01-06T17:00 | 960 | 1 | 0 min
+  t 3 | C | 2027-01-04T08:00 | 2027-01-06T17:00 | 1440 | 0 min (0 edays) | 500 | True | 0 | 0
+  a 3 | Ana | 2027-01-04T08:00 | 2027-01-06T17:00 | 1440 | 1 | 0 min
+  t 4 | D | 2027-01-07T08:00 | 2027-01-12T17:00 | 1920 | 0 min (0 edays) | 500 | True | 0 | 0
+  a 4 | Ana | 2027-01-07T08:00 | 2027-01-12T17:00 | 1920 | 1 | 0 min
+  t 5 | E | 2027-01-04T08:00 | 2027-01-08T17:00 | 2400 | 0 min (0 edays) | 500 | True | 960 | 960
+  a 5 | Ana | 2027-01-04T08:00 | 2027-01-08T17:00 | 2400 | 1 | 0 min
+  r Ana | True | 3
+  -- after --
+  t 1 | A | 2027-01-07T08:00 | 2027-01-07T17:00 | 480 | 4320 min (3 edays) | 500 | True | 4320 | 0
+  a 1 | Ana | 2027-01-07T08:00 | 2027-01-07T17:00 | 480 | 1 | 0 min
+  t 2 | B | 2027-01-08T08:00 | 2027-01-11T17:00 | 960 | 0 min (0 edays) | 500 | True | 4320 | 4320
+  a 2 | Ana | 2027-01-08T08:00 | 2027-01-11T17:00 | 960 | 1 | 0 min
+  t 3 | C | 2027-01-04T08:00 | 2027-01-06T17:00 | 1440 | 0 min (0 edays) | 500 | True | 0 | 0
+  a 3 | Ana | 2027-01-04T08:00 | 2027-01-06T17:00 | 1440 | 1 | 0 min
+  t 4 | D | 2027-01-19T08:00 | 2027-01-22T17:00 | 1920 | 17280 min (12 edays) | 500 | True | 0 | 0
+  a 4 | Ana | 2027-01-19T08:00 | 2027-01-22T17:00 | 1920 | 1 | 0 min
+  t 5 | E | 2027-01-12T08:00 | 2027-01-18T17:00 | 2400 | 11520 min (8 edays) | 500 | True | 1920 | 1920
+  a 5 | Ana | 2027-01-12T08:00 | 2027-01-18T17:00 | 2400 | 1 | 0 min
+  r Ana | False | 1
+== order-priority ==
+  note: LevelingAdjustDates could not be set: COMException: Unknown name. (Exception from HRESULT: 0x80020006 (DISP_E_UNKNOWNNAME))
+  note: LevelManuallyScheduled could not be set: COMException: Unknown name. (Exception from HRESULT: 0x80020006 (DISP_E_UNKNOWNNAME))
+  -- before --
+  t 1 | A | 2027-01-04T08:00 | 2027-01-04T17:00 | 480 | 0 min (0 edays) | 200 | True | 1920 | 0
+  a 1 | Ana | 2027-01-04T08:00 | 2027-01-04T17:00 | 480 | 1 | 0 min
+  t 2 | B | 2027-01-05T08:00 | 2027-01-06T17:00 | 960 | 0 min (0 edays) | 500 | True | 1920 | 1920
+  a 2 | Ana | 2027-01-05T08:00 | 2027-01-06T17:00 | 960 | 1 | 0 min
+  t 3 | C | 2027-01-04T08:00 | 2027-01-06T17:00 | 1440 | 0 min (0 edays) | 800 | True | 0 | 0
+  a 3 | Ana | 2027-01-04T08:00 | 2027-01-06T17:00 | 1440 | 1 | 0 min
+  t 4 | D | 2027-01-07T08:00 | 2027-01-12T17:00 | 1920 | 0 min (0 edays) | 500 | True | 0 | 0
+  a 4 | Ana | 2027-01-07T08:00 | 2027-01-12T17:00 | 1920 | 1 | 0 min
+  t 5 | E | 2027-01-04T08:00 | 2027-01-08T17:00 | 2400 | 0 min (0 edays) | 1000 | True | 960 | 960
+  a 5 | Ana | 2027-01-04T08:00 | 2027-01-08T17:00 | 2400 | 1 | 0 min
+  r Ana | True | 3
+  -- after --
+  t 1 | A | 2027-01-20T08:00 | 2027-01-20T17:00 | 480 | 23040 min (16 edays) | 200 | True | 0 | 0
+  a 1 | Ana | 2027-01-20T08:00 | 2027-01-20T17:00 | 480 | 1 | 0 min
+  t 2 | B | 2027-01-21T08:00 | 2027-01-22T17:00 | 960 | 0 min (0 edays) | 500 | True | 0 | 0
+  a 2 | Ana | 2027-01-21T08:00 | 2027-01-22T17:00 | 960 | 1 | 0 min
+  t 3 | C | 2027-01-11T08:00 | 2027-01-13T17:00 | 1440 | 10080 min (7 edays) | 800 | True | 1440 | 0
+  a 3 | Ana | 2027-01-11T08:00 | 2027-01-13T17:00 | 1440 | 1 | 0 min
+  t 4 | D | 2027-01-14T08:00 | 2027-01-19T17:00 | 1920 | 0 min (0 edays) | 500 | True | 1440 | 1440
+  a 4 | Ana | 2027-01-14T08:00 | 2027-01-19T17:00 | 1920 | 1 | 0 min
+  t 5 | E | 2027-01-04T08:00 | 2027-01-08T17:00 | 2400 | 0 min (0 edays) | 1000 | True | 4800 | 4800
+  a 5 | Ana | 2027-01-04T08:00 | 2027-01-08T17:00 | 2400 | 1 | 0 min
+  r Ana | False | 1
+== within-slack ==
+  note: LevelingAdjustDates could not be set: COMException: Unknown name. (Exception from HRESULT: 0x80020006 (DISP_E_UNKNOWNNAME))
+  note: LevelManuallyScheduled could not be set: COMException: Unknown name. (Exception from HRESULT: 0x80020006 (DISP_E_UNKNOWNNAME))
+  -- before --
+  t 1 | A | 2027-01-04T08:00 | 2027-01-07T17:00 | 1920 | 0 min (0 edays) | 500 | True | 0 | 0
+  a 1 | Ana | 2027-01-04T08:00 | 2027-01-07T17:00 | 1920 | 1 | 0 min
+  t 2 | B | 2027-01-04T08:00 | 2027-01-05T17:00 | 960 | 0 min (0 edays) | 500 | True | 480 | 0
+  a 2 | Ana | 2027-01-04T08:00 | 2027-01-05T17:00 | 960 | 1 | 0 min
+  t 3 | C | 2027-01-06T08:00 | 2027-01-06T17:00 | 480 | 0 min (0 edays) | 500 | True | 480 | 480
+  a 3 | Ben | 2027-01-06T08:00 | 2027-01-06T17:00 | 480 | 1 | 0 min
+  r Ana | True | 2
+  r Ben | False | 1
+  -- after --
+  t 1 | A | 2027-01-04T08:00 | 2027-01-07T17:00 | 1920 | 0 min (0 edays) | 500 | True | 0 | 0
+  a 1 | Ana | 2027-01-04T08:00 | 2027-01-07T17:00 | 1920 | 1 | 0 min
+  t 2 | B | 2027-01-05T08:00 | 2027-01-06T17:00 | 960 | 1440 min (1 eday) | 500 | True | 0 | 0
+  a 2 | Ana | 2027-01-05T08:00 | 2027-01-06T17:00 | 960 | 1 | 0 min
+  t 3 | C | 2027-01-07T08:00 | 2027-01-07T17:00 | 480 | 0 min (0 edays) | 500 | True | 0 | 0
+  a 3 | Ben | 2027-01-07T08:00 | 2027-01-07T17:00 | 480 | 1 | 0 min
+  r Ana | True | 2
+  r Ben | False | 1
+== can-split ==
+  note: LevelingAdjustDates could not be set: COMException: Unknown name. (Exception from HRESULT: 0x80020006 (DISP_E_UNKNOWNNAME))
+  note: LevelManuallyScheduled could not be set: COMException: Unknown name. (Exception from HRESULT: 0x80020006 (DISP_E_UNKNOWNNAME))
+  -- before --
+  t 1 | A | 2027-01-04T08:00 | 2027-01-08T17:00 | 2400 | 0 min (0 edays) | 500 | True | 0 | 0
+  a 1 | Ana | 2027-01-04T08:00 | 2027-01-08T17:00 | 2400 | 1 | 0 min
+  t 2 | B | 2027-01-06T08:00 | 2027-01-07T17:00 | 960 | 0 min (0 edays) | 500 | True | 480 | 480
+  a 2 | Ana | 2027-01-06T08:00 | 2027-01-07T17:00 | 960 | 1 | 0 min
+  r Ana | True | 2
+  -- after (can split) --
+  t 1 | A | 2027-01-04T08:00 | 2027-01-08T17:00 | 2400 | 0 min (0 edays) | 500 | True | 960 | 960
+  a 1 | Ana | 2027-01-04T08:00 | 2027-01-08T17:00 | 2400 | 1 | 0 min
+  t 2 | B | 2027-01-11T08:00 | 2027-01-12T17:00 | 960 | 7200 min (5 edays) | 500 | True | 0 | 0
+  a 2 | Ana | 2027-01-11T08:00 | 2027-01-12T17:00 | 960 | 1 | 0 min
+  r Ana | False | 1
+  -- after clear --
+  t 1 | A | 2027-01-04T08:00 | 2027-01-08T17:00 | 2400 | 0 min (0 edays) | 500 | True | 0 | 0
+  a 1 | Ana | 2027-01-04T08:00 | 2027-01-08T17:00 | 2400 | 1 | 0 min
+  t 2 | B | 2027-01-06T08:00 | 2027-01-07T17:00 | 960 | 0 min (0 edays) | 500 | True | 480 | 480
+  a 2 | Ana | 2027-01-06T08:00 | 2027-01-07T17:00 | 960 | 1 | 0 min
+  r Ana | True | 2
+  -- after (no split) --
+  t 1 | A | 2027-01-04T08:00 | 2027-01-08T17:00 | 2400 | 0 min (0 edays) | 500 | True | 960 | 960
+  a 1 | Ana | 2027-01-04T08:00 | 2027-01-08T17:00 | 2400 | 1 | 0 min
+  t 2 | B | 2027-01-11T08:00 | 2027-01-12T17:00 | 960 | 7200 min (5 edays) | 500 | True | 0 | 0
+  a 2 | Ana | 2027-01-11T08:00 | 2027-01-12T17:00 | 960 | 1 | 0 min
+  r Ana | False | 1
+== individual-assignments ==
+  note: LevelingAdjustDates could not be set: COMException: Unknown name. (Exception from HRESULT: 0x80020006 (DISP_E_UNKNOWNNAME))
+  note: LevelManuallyScheduled could not be set: COMException: Unknown name. (Exception from HRESULT: 0x80020006 (DISP_E_UNKNOWNNAME))
+  -- before --
+  t 1 | X | 2027-01-04T08:00 | 2027-01-06T17:00 | 1440 | 0 min (0 edays) | 500 | True | 0 | 0
+  a 1 | Ana,Ben | 2027-01-04T08:00 | 2027-01-06T17:00 | 1440 | 1 | 0 min
+  t 2 | Y | 2027-01-04T08:00 | 2027-01-05T17:00 | 960 | 0 min (0 edays) | 500 | True | 480 | 480
+  a 2 | Ben | 2027-01-04T08:00 | 2027-01-05T17:00 | 960 | 1 | 0 min
+  r Ana | False | 0
+  r Ben | False | 1
+  r Ana,Ben | False | 1
+  -- after (individual on) --
+  t 1 | X | 2027-01-04T08:00 | 2027-01-06T17:00 | 1440 | 0 min (0 edays) | 500 | True | 0 | 0
+  a 1 | Ana,Ben | 2027-01-04T08:00 | 2027-01-06T17:00 | 1440 | 1 | 0 min
+  t 2 | Y | 2027-01-04T08:00 | 2027-01-05T17:00 | 960 | 0 min (0 edays) | 500 | True | 480 | 480
+  a 2 | Ben | 2027-01-04T08:00 | 2027-01-05T17:00 | 960 | 1 | 0 min
+  r Ana | False | 0
+  r Ben | False | 1
+  r Ana,Ben | False | 1
+  -- after clear --
+  t 1 | X | 2027-01-04T08:00 | 2027-01-06T17:00 | 1440 | 0 min (0 edays) | 500 | True | 0 | 0
+  a 1 | Ana,Ben | 2027-01-04T08:00 | 2027-01-06T17:00 | 1440 | 1 | 0 min
+  t 2 | Y | 2027-01-04T08:00 | 2027-01-05T17:00 | 960 | 0 min (0 edays) | 500 | True | 480 | 480
+  a 2 | Ben | 2027-01-04T08:00 | 2027-01-05T17:00 | 960 | 1 | 0 min
+  r Ana | False | 0
+  r Ben | False | 1
+  r Ana,Ben | False | 1
+  -- after (individual off) --
+  t 1 | X | 2027-01-04T08:00 | 2027-01-06T17:00 | 1440 | 0 min (0 edays) | 500 | True | 0 | 0
+  a 1 | Ana,Ben | 2027-01-04T08:00 | 2027-01-06T17:00 | 1440 | 1 | 0 min
+  t 2 | Y | 2027-01-04T08:00 | 2027-01-05T17:00 | 960 | 0 min (0 edays) | 500 | True | 480 | 480
+  a 2 | Ben | 2027-01-04T08:00 | 2027-01-05T17:00 | 960 | 1 | 0 min
+  r Ana | False | 0
+  r Ben | False | 1
+  r Ana,Ben | False | 1
+== half-time ==
+  note: LevelingAdjustDates could not be set: COMException: Unknown name. (Exception from HRESULT: 0x80020006 (DISP_E_UNKNOWNNAME))
+  note: LevelManuallyScheduled could not be set: COMException: Unknown name. (Exception from HRESULT: 0x80020006 (DISP_E_UNKNOWNNAME))
+  -- before (both at 50%) --
+  t 1 | A | 2027-01-04T08:00 | 2027-01-07T17:00 | 1920 | 0 min (0 edays) | 500 | True | 0 | 0
+  a 1 | Ana | 2027-01-04T08:00 | 2027-01-07T17:00 | 960 | 0.5 | 0 min
+  t 2 | B | 2027-01-08T08:00 | 2027-01-13T17:00 | 1920 | 0 min (0 edays) | 500 | True | 0 | 0
+  a 2 | Ana | 2027-01-08T08:00 | 2027-01-13T17:00 | 960 | 0.5 | 0 min
+  r Ana | False | 0.5
+  -- B at 100%, before levelling --
+  t 1 | A | 2027-01-04T08:00 | 2027-01-07T17:00 | 1920 | 0 min (0 edays) | 500 | True | 0 | 0
+  a 1 | Ana | 2027-01-04T08:00 | 2027-01-07T17:00 | 960 | 0.5 | 0 min
+  t 2 | B | 2027-01-08T08:00 | 2027-01-11T17:00 | 960 | 0 min (0 edays) | 500 | True | 0 | 0
+  a 2 | Ana | 2027-01-08T08:00 | 2027-01-11T17:00 | 960 | 1 | 0 min
+  r Ana | True | 1
+  -- after levelling --
+  t 1 | A | 2027-01-04T08:00 | 2027-01-07T17:00 | 1920 | 0 min (0 edays) | 500 | True | 0 | 0
+  a 1 | Ana | 2027-01-04T08:00 | 2027-01-07T17:00 | 960 | 0.5 | 0 min
+  t 2 | B | 2027-01-08T13:00 | 2027-01-13T12:00 | 960 | 300 min (0,21 edays) | 500 | True | 0 | 0
+  a 2 | Ana | 2027-01-08T13:00 | 2027-01-13T12:00 | 960 | 1 | 0 min
+  r Ana | False | 1
+== summary-and-milestone ==
+  note: LevelingAdjustDates could not be set: COMException: Unknown name. (Exception from HRESULT: 0x80020006 (DISP_E_UNKNOWNNAME))
+  note: LevelManuallyScheduled could not be set: COMException: Unknown name. (Exception from HRESULT: 0x80020006 (DISP_E_UNKNOWNNAME))
+  -- before --
+  t 1 | S | 2027-01-04T08:00 | 2027-01-06T17:00 | 1440 | 0 min (0 edays) | 500 | True | 0 | 0 | Summary
+  t 2 | A | 2027-01-04T08:00 | 2027-01-06T17:00 | 1440 | 0 min (0 edays) | 500 | True | 0 | 0
+  a 2 | Ana | 2027-01-04T08:00 | 2027-01-06T17:00 | 1440 | 1 | 0 min
+  t 3 | B | 2027-01-04T08:00 | 2027-01-05T17:00 | 960 | 0 min (0 edays) | 500 | True | 480 | 480
+  a 3 | Ana | 2027-01-04T08:00 | 2027-01-05T17:00 | 960 | 1 | 0 min
+  t 4 | M | 2027-01-04T00:00 | 2027-01-04T00:00 | 0 | 0 min (0 edays) | 500 | True | 1440 | 1440
+  a 4 | Ana | 2027-01-04T00:00 | 2027-01-04T00:00 | 0 | 1 | 0 min
+  r Ana | True | 2
+  -- after --
+  t 1 | S | 2027-01-04T08:00 | 2027-01-08T17:00 | 2400 | 0 min (0 edays) | 500 | True | 0 | 0 | Summary
+  t 2 | A | 2027-01-04T08:00 | 2027-01-06T17:00 | 1440 | 0 min (0 edays) | 500 | True | 960 | 960
+  a 2 | Ana | 2027-01-04T08:00 | 2027-01-06T17:00 | 1440 | 1 | 0 min
+  t 3 | B | 2027-01-07T08:00 | 2027-01-08T17:00 | 960 | 4320 min (3 edays) | 500 | True | 0 | 0
+  a 3 | Ana | 2027-01-07T08:00 | 2027-01-08T17:00 | 960 | 1 | 0 min
+  t 4 | M | 2027-01-04T00:00 | 2027-01-04T00:00 | 0 | 0 min (0 edays) | 500 | True | 2400 | 2400
+  a 4 | Ana | 2027-01-04T00:00 | 2027-01-04T00:00 | 0 | 1 | 0 min
+  r Ana | False | 1
+== clear ==
+  note: LevelingAdjustDates could not be set: COMException: Unknown name. (Exception from HRESULT: 0x80020006 (DISP_E_UNKNOWNNAME))
+  note: LevelManuallyScheduled could not be set: COMException: Unknown name. (Exception from HRESULT: 0x80020006 (DISP_E_UNKNOWNNAME))
+  -- before --
+  t 1 | A | 2027-01-04T08:00 | 2027-01-06T17:00 | 1440 | 0 min (0 edays) | 500 | True | 0 | 0
+  a 1 | Ana | 2027-01-04T08:00 | 2027-01-06T17:00 | 1440 | 1 | 0 min
+  t 2 | B | 2027-01-04T08:00 | 2027-01-05T17:00 | 960 | 0 min (0 edays) | 500 | True | 480 | 480
+  a 2 | Ana | 2027-01-04T08:00 | 2027-01-05T17:00 | 960 | 1 | 0 min
+  r Ana | True | 2
+  -- after levelling --
+  t 1 | A | 2027-01-04T08:00 | 2027-01-06T17:00 | 1440 | 0 min (0 edays) | 500 | True | 960 | 960
+  a 1 | Ana | 2027-01-04T08:00 | 2027-01-06T17:00 | 1440 | 1 | 0 min
+  t 2 | B | 2027-01-07T08:00 | 2027-01-08T17:00 | 960 | 4320 min (3 edays) | 500 | True | 0 | 0
+  a 2 | Ana | 2027-01-07T08:00 | 2027-01-08T17:00 | 960 | 1 | 0 min
+  r Ana | False | 1
+  -- after clear --
+  t 1 | A | 2027-01-04T08:00 | 2027-01-06T17:00 | 1440 | 0 min (0 edays) | 500 | True | 0 | 0
+  a 1 | Ana | 2027-01-04T08:00 | 2027-01-06T17:00 | 1440 | 1 | 0 min
+  t 2 | B | 2027-01-04T08:00 | 2027-01-05T17:00 | 960 | 0 min (0 edays) | 500 | True | 480 | 480
+  a 2 | Ana | 2027-01-04T08:00 | 2027-01-05T17:00 | 960 | 1 | 0 min
+  r Ana | True | 2
+  delays after ClearLeveling: A=0, B=0
+== day-basis ==
+  note: LevelingAdjustDates could not be set: COMException: Unknown name. (Exception from HRESULT: 0x80020006 (DISP_E_UNKNOWNNAME))
+  note: LevelManuallyScheduled could not be set: COMException: Unknown name. (Exception from HRESULT: 0x80020006 (DISP_E_UNKNOWNNAME))
+  day-basis : FAILED InvalidCastException: Specified cast is not valid.
+== range ==
+  note: LevelingAdjustDates could not be set: COMException: Unknown name. (Exception from HRESULT: 0x80020006 (DISP_E_UNKNOWNNAME))
+  note: LevelManuallyScheduled could not be set: COMException: Unknown name. (Exception from HRESULT: 0x80020006 (DISP_E_UNKNOWNNAME))
+  -- before --
+  t 1 | A | 2027-01-04T08:00 | 2027-01-06T17:00 | 1440 | 0 min (0 edays) | 500 | True | 1440 | 1440
+  a 1 | Ana | 2027-01-04T08:00 | 2027-01-06T17:00 | 1440 | 1 | 0 min
+  t 2 | B | 2027-01-04T08:00 | 2027-01-05T17:00 | 960 | 0 min (0 edays) | 500 | True | 1920 | 1920
+  a 2 | Ana | 2027-01-04T08:00 | 2027-01-05T17:00 | 960 | 1 | 0 min
+  t 3 | C | 2027-01-07T08:00 | 2027-01-11T17:00 | 1440 | 0 min (0 edays) | 500 | True | 0 | 0
+  a 3 | Ben | 2027-01-07T08:00 | 2027-01-11T17:00 | 1440 | 1 | 0 min
+  t 4 | D | 2027-01-07T08:00 | 2027-01-08T17:00 | 960 | 0 min (0 edays) | 500 | True | 480 | 480
+  a 4 | Ben | 2027-01-07T08:00 | 2027-01-08T17:00 | 960 | 1 | 0 min
+  r Ana | True | 2
+  r Ben | True | 2
+  -- after (range 4-5 Jan) --
+  t 1 | A | 2027-01-04T08:00 | 2027-01-06T17:00 | 1440 | 0 min (0 edays) | 500 | True | 1440 | 1440
+  a 1 | Ana | 2027-01-04T08:00 | 2027-01-06T17:00 | 1440 | 1 | 0 min
+  t 2 | B | 2027-01-06T08:00 | 2027-01-07T17:00 | 960 | 2880 min (2 edays) | 500 | True | 960 | 960
+  a 2 | Ana | 2027-01-06T08:00 | 2027-01-07T17:00 | 960 | 1 | 0 min
+  t 3 | C | 2027-01-07T08:00 | 2027-01-11T17:00 | 1440 | 0 min (0 edays) | 500 | True | 0 | 0
+  a 3 | Ben | 2027-01-07T08:00 | 2027-01-11T17:00 | 1440 | 1 | 0 min
+  t 4 | D | 2027-01-07T08:00 | 2027-01-08T17:00 | 960 | 0 min (0 edays) | 500 | True | 480 | 480
+  a 4 | Ben | 2027-01-07T08:00 | 2027-01-08T17:00 | 960 | 1 | 0 min
+  r Ana | True | 2
+  r Ben | True | 2
+  outside range before: C 2027-01-07T08:00-2027-01-11T17:00 delay=0; D 2027-01-07T08:00-2027-01-08T17:00 delay=0
+  outside range after:  C 2027-01-07T08:00-2027-01-11T17:00 delay=0; D 2027-01-07T08:00-2027-01-08T17:00 delay=0
+**********************
+**********************

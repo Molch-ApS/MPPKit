@@ -189,9 +189,12 @@ each task's levelling delay, can-split and level-individually flags,
 preleveled dates and priority; each assignment's delay; each resource's
 can-level flag and booking type (committed or proposed); and the plan's level
 from and to dates. Project read back every value from a plan MPPKit wrote;
-`LevelingFieldsTests` checks a plan Project levelled. The Resource Leveling
-dialog's own options are Project's settings, not the plan's, so a file has
-none. MPPKit doesn't level: that is a later step.
+`LevelingFieldsTests` checks a plan Project levelled. `Project.levelResources`
+levels as Project's Level Resources does, with its three orders, levelling
+within slack, a date range and proposed bookings; `Project.clearLeveling` puts
+every delay back to 0. `LevellingTests` checks both against plans Project
+saved. Splitting an assignment whose units are above its resource's Max Units
+is not created yet; the other delayed work is moved as whole tasks.
 
 Also: Microsoft Project XML (MSPDI) export and import (`MSPDI`), with the same
 fields, for tools and Project versions that do not read `.mpp`. Files from
