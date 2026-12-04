@@ -1,0 +1,114 @@
+**********************
+**********************
+  (T | ID | Name | Start | Finish | Duration | %Complete | FixedCost | FixedCostAccrual | Cost | ActualCost | RemainingCost | Summary)
+  (A | TaskID | ResourceID | ResourceName | Units | Work | OvertimeWork | CostRateTable | Cost | ActualCost | RemainingCost)
+  (R | ID | Name | Type | MaxUnits | StandardRate | OvertimeRate | CostPerUse | AccrueAt | Cost | ActualCost | RemainingCost)
+== standard-overtime ==
+  T | 1 | T-0 | 2027-01-04T08:00 | 2027-01-06T17:00 | 1440 | 0 | 0 | 3 | 2880 | 0 | 2880
+  T | 2 | T-50 | 2027-01-04T08:00 | 2027-01-06T17:00 | 1440 | 50 | 0 | 3 | 2880 | 1440 | 1440
+  R | 1 Ana 0 1 80,00 kr./hr 120,00 kr./hr 0 3 5760 1440 4320
+  RATE | 1 1 1984-01-01T00:00 80,00 kr./h 120,00 kr./h 0,00 kr.
+  RATE | 1 2 1984-01-01T00:00 0,00 kr./h 0,00 kr./h 0,00 kr.
+  RATE | 1 3 1984-01-01T00:00 0,00 kr./h 0,00 kr./h 0,00 kr.
+  RATE | 1 4 1984-01-01T00:00 0,00 kr./h 0,00 kr./h 0,00 kr.
+  RATE | 1 5 1984-01-01T00:00 0,00 kr./h 0,00 kr./h 0,00 kr.
+== rate-change ==
+  note: PayRates.Add for table 1 failed: COMException: Unknown name. (Exception from HRESULT: 0x80020006 (DISP_E_UNKNOWNNAME))
+  note: PayRates.Add for table 1 failed: COMException: Unknown name. (Exception from HRESULT: 0x80020006 (DISP_E_UNKNOWNNAME))
+  T | 1 | T | 2027-01-04T08:00 | 2027-01-07T17:00 | 1920 | 0 | 0 | 3 | 3200 | 0 | 3200
+  R | 1 Ana 0 1 100,00 kr./hr 0,00 kr./hr 0 3 3200 0 3200
+  RATE | 1 1 1984-01-01T00:00 100,00 kr./hr 0,00 kr./hr 0,00 kr.
+  RATE | 1 2 1984-01-01T00:00 0,00 kr./hr 0,00 kr./hr 0,00 kr.
+  RATE | 1 3 1984-01-01T00:00 0,00 kr./hr 0,00 kr./hr 0,00 kr.
+  RATE | 1 4 1984-01-01T00:00 0,00 kr./hr 0,00 kr./hr 0,00 kr.
+  RATE | 1 5 1984-01-01T00:00 0,00 kr./hr 0,00 kr./hr 0,00 kr.
+== table-b ==
+  note: PayRates.Add for table 1 failed: COMException: Unknown name. (Exception from HRESULT: 0x80020006 (DISP_E_UNKNOWNNAME))
+  note: PayRates.Add for table 2 failed: COMException: Unknown name. (Exception from HRESULT: 0x80020006 (DISP_E_UNKNOWNNAME))
+  T | 1 | T | 2027-01-04T08:00 | 2027-01-05T17:00 | 960 | 0 | 0 | 3 | 2400 | 0 | 2400
+  R | 1 Ana 0 1 80,00 kr./hr 0,00 kr./hr 0 3 2400 0 2400
+  RATE | 1 1 1984-01-01T00:00 80,00 kr./hr 0,00 kr./hr 0,00 kr.
+  RATE | 1 2 1984-01-01T00:00 150,00 kr./hr 0,00 kr./hr 0,00 kr.
+  RATE | 1 3 1984-01-01T00:00 0,00 kr./hr 0,00 kr./hr 0,00 kr.
+  RATE | 1 4 1984-01-01T00:00 0,00 kr./hr 0,00 kr./hr 0,00 kr.
+  RATE | 1 5 1984-01-01T00:00 0,00 kr./hr 0,00 kr./hr 0,00 kr.
+== cost-per-use ==
+  T | 1 | T | 2027-01-04T08:00 | 2027-01-06T17:00 | 1440 | 50 | 0 | 3 | 3050 | 1550 | 1500
+  R | 1 Ana 0 1 125,00 kr./hr 0,00 kr./hr 50 3 3050 1550 1500
+  RATE | 1 1 1984-01-01T00:00 125,00 kr./hr 0,00 kr./hr 50,00 kr.
+  RATE | 1 2 1984-01-01T00:00 0,00 kr./hr 0,00 kr./hr 0,00 kr.
+  RATE | 1 3 1984-01-01T00:00 0,00 kr./hr 0,00 kr./hr 0,00 kr.
+  RATE | 1 4 1984-01-01T00:00 0,00 kr./hr 0,00 kr./hr 0,00 kr.
+  RATE | 1 5 1984-01-01T00:00 0,00 kr./hr 0,00 kr./hr 0,00 kr.
+== work-accrual ==
+  T | 1 | T-start-0 | 2027-01-04T08:00 | 2027-01-05T17:00 | 960 | 0 | 0 | 3 | 1600 | 0 | 1600
+  T | 2 | T-start-50 | 2027-01-04T08:00 | 2027-01-05T17:00 | 960 | 50 | 0 | 3 | 1600 | 1600 | 0
+  T | 3 | T-start-100 | 2027-01-04T08:00 | 2027-01-05T17:00 | 960 | 100 | 0 | 3 | 1600 | 1600 | 0
+  T | 4 | T-end-0 | 2027-01-04T08:00 | 2027-01-05T17:00 | 960 | 0 | 0 | 3 | 1600 | 0 | 1600
+  T | 5 | T-end-50 | 2027-01-04T08:00 | 2027-01-05T17:00 | 960 | 50 | 0 | 3 | 1600 | 0 | 1600
+  T | 6 | T-end-100 | 2027-01-04T08:00 | 2027-01-05T17:00 | 960 | 100 | 0 | 3 | 1600 | 1600 | 0
+  T | 7 | T-prorated-0 | 2027-01-04T08:00 | 2027-01-05T17:00 | 960 | 0 | 0 | 3 | 1600 | 0 | 1600
+  T | 8 | T-prorated-50 | 2027-01-04T08:00 | 2027-01-05T17:00 | 960 | 50 | 0 | 3 | 1600 | 800 | 800
+  T | 9 | T-prorated-100 | 2027-01-04T08:00 | 2027-01-05T17:00 | 960 | 100 | 0 | 3 | 1600 | 1600 | 0
+  R | 1 R-start 0 1 100,00 kr./hr 0,00 kr./hr 0 1 4800 3200 1600
+  RATE | 1 1 1984-01-01T00:00 100,00 kr./hr 0,00 kr./hr 0,00 kr.
+  RATE | 1 2 1984-01-01T00:00 0,00 kr./hr 0,00 kr./hr 0,00 kr.
+  RATE | 1 3 1984-01-01T00:00 0,00 kr./hr 0,00 kr./hr 0,00 kr.
+  RATE | 1 4 1984-01-01T00:00 0,00 kr./hr 0,00 kr./hr 0,00 kr.
+  RATE | 1 5 1984-01-01T00:00 0,00 kr./hr 0,00 kr./hr 0,00 kr.
+  R | 2 R-end 0 1 100,00 kr./hr 0,00 kr./hr 0 2 4800 1600 3200
+  RATE | 2 1 1984-01-01T00:00 100,00 kr./hr 0,00 kr./hr 0,00 kr.
+  RATE | 2 2 1984-01-01T00:00 0,00 kr./hr 0,00 kr./hr 0,00 kr.
+  RATE | 2 3 1984-01-01T00:00 0,00 kr./hr 0,00 kr./hr 0,00 kr.
+  RATE | 2 4 1984-01-01T00:00 0,00 kr./hr 0,00 kr./hr 0,00 kr.
+  RATE | 2 5 1984-01-01T00:00 0,00 kr./hr 0,00 kr./hr 0,00 kr.
+  R | 3 R-prorated 0 1 100,00 kr./hr 0,00 kr./hr 0 3 4800 2400 2400
+  RATE | 3 1 1984-01-01T00:00 100,00 kr./hr 0,00 kr./hr 0,00 kr.
+  RATE | 3 2 1984-01-01T00:00 0,00 kr./hr 0,00 kr./hr 0,00 kr.
+  RATE | 3 3 1984-01-01T00:00 0,00 kr./hr 0,00 kr./hr 0,00 kr.
+  RATE | 3 4 1984-01-01T00:00 0,00 kr./hr 0,00 kr./hr 0,00 kr.
+  RATE | 3 5 1984-01-01T00:00 0,00 kr./hr 0,00 kr./hr 0,00 kr.
+== fixed-cost-accrual ==
+  T | 1 | F-start-0 | 2027-01-04T08:00 | 2027-01-05T17:00 | 960 | 0 | 400 | 1 | 400 | 0 | 400
+  T | 2 | F-start-50 | 2027-01-04T08:00 | 2027-01-05T17:00 | 960 | 50 | 400 | 1 | 400 | 400 | 0
+  T | 3 | F-start-100 | 2027-01-04T08:00 | 2027-01-05T17:00 | 960 | 100 | 400 | 1 | 400 | 400 | 0
+  T | 4 | F-end-0 | 2027-01-04T08:00 | 2027-01-05T17:00 | 960 | 0 | 400 | 2 | 400 | 0 | 400
+  T | 5 | F-end-50 | 2027-01-04T08:00 | 2027-01-05T17:00 | 960 | 50 | 400 | 2 | 400 | 0 | 400
+  T | 6 | F-end-100 | 2027-01-04T08:00 | 2027-01-05T17:00 | 960 | 100 | 400 | 2 | 400 | 400 | 0
+  T | 7 | F-prorated-0 | 2027-01-04T08:00 | 2027-01-05T17:00 | 960 | 0 | 400 | 3 | 400 | 0 | 400
+  T | 8 | F-prorated-50 | 2027-01-04T08:00 | 2027-01-05T17:00 | 960 | 50 | 400 | 3 | 400 | 200 | 200
+  T | 9 | F-prorated-100 | 2027-01-04T08:00 | 2027-01-05T17:00 | 960 | 100 | 400 | 3 | 400 | 400 | 0
+== material-fixed ==
+  T | 1 | T | 2027-01-04T08:00 | 2027-01-06T17:00 | 1440 | 0 | 0 | 3 | 110 | 0 | 110
+  R | 1 Steel 1  25,00 kr.  10 3 110 0 110
+  RATE | 1 1 1984-01-01T00:00 25,00 kr.  10,00 kr.
+  RATE | 1 2 1984-01-01T00:00 0,00 kr.  0,00 kr.
+  RATE | 1 3 1984-01-01T00:00 0,00 kr.  0,00 kr.
+  RATE | 1 4 1984-01-01T00:00 0,00 kr.  0,00 kr.
+  RATE | 1 5 1984-01-01T00:00 0,00 kr.  0,00 kr.
+== material-variable ==
+  note: StandardRate = 10/d failed: COMException: This is not a valid rate value.
+  T | 1 | T-rate-per-day | 2027-01-04T08:00 | 2027-01-06T17:00 | 1440 | 0 | 0 | 3 | 5 | 0 | 5
+  T | 2 | T-units-per-day | 2027-01-04T08:00 | 2027-01-06T17:00 | 1440 | 0 | 0 | 3 | 65 | 0 | 65
+  R | 1 Steel 1  0,00 kr.  5 3 5 0 5
+  RATE | 1 1 1984-01-01T00:00 0,00 kr.  5,00 kr.
+  RATE | 1 2 1984-01-01T00:00 0,00 kr.  0,00 kr.
+  RATE | 1 3 1984-01-01T00:00 0,00 kr.  0,00 kr.
+  RATE | 1 4 1984-01-01T00:00 0,00 kr.  0,00 kr.
+  RATE | 1 5 1984-01-01T00:00 0,00 kr.  0,00 kr.
+  R | 2 Sand 1  10,00 kr.  5 3 65 0 65
+  RATE | 2 1 1984-01-01T00:00 10,00 kr.  5,00 kr.
+  RATE | 2 2 1984-01-01T00:00 0,00 kr.  0,00 kr.
+  RATE | 2 3 1984-01-01T00:00 0,00 kr.  0,00 kr.
+  RATE | 2 4 1984-01-01T00:00 0,00 kr.  0,00 kr.
+  RATE | 2 5 1984-01-01T00:00 0,00 kr.  0,00 kr.
+== cost-resource ==
+  T | 1 | T | 2027-01-04T08:00 | 2027-01-05T17:00 | 960 | 40 | 0 | 3 | 500 | 200 | 300
+  R | 1 Travel 2     3 500 200 300
+  RATE | 1 1 1984-01-01T00:00 0,00 kr.  0,00 kr.
+  RATE | 1 2 1984-01-01T00:00 0,00 kr.  0,00 kr.
+  RATE | 1 3 1984-01-01T00:00 0,00 kr.  0,00 kr.
+  RATE | 1 4 1984-01-01T00:00 0,00 kr.  0,00 kr.
+  RATE | 1 5 1984-01-01T00:00 0,00 kr.  0,00 kr.
+**********************
+**********************

@@ -204,14 +204,16 @@ Project 2007 and earlier are recognised and refused with a clear message
 Costs are read (standard and overtime rates, cost per use, cost rate tables A
 to E with their dates, fixed cost and its accrual, and the costs Project
 calculated) and worked out again on save where something they depend on
-changed, as Project does: work × the standard rate in force each day, plus
-cost per use, plus fixed cost, summaries adding up. Overtime work and contours
-are not modelled; costs that depend on them stay as Project saved them until
-the work changes.
+changed, as Project does: work × the standard rate in force each day, overtime
+work at its overtime rate, plus cost per use; a material resource's units
+consumed at its rate (a variable rate by the day, or a fixed amount once); a
+cost resource's own amount; plus fixed cost, summaries adding up. An
+assignment's overtime work is read from the file (`Assignment.overtimeWork`);
+a changed value is not written yet.
 
 Not yet modelled (kept on save, but not read into `Project` or recalculated):
-material and cost resources, outline codes, hyperlinks, recurring tasks, and
-timephased assignment contours beyond flat. Split tasks are read with
+outline codes, hyperlinks, recurring tasks, and timephased assignment contours
+beyond flat. Split tasks are read with
 their gaps (`splits`: each after so much work, for so long), which move with
 the task. Not supported: blank task-sheet rows and inserted subprojects.
 

@@ -1046,8 +1046,9 @@ private final class Session {
             e.u32(RF.uniqueID, UInt32(res.uid))
             e.u32(RF.id, UInt32(n + 1))
             e.f64(RF.maxUnits, res.maxUnits * W.pctScale)
-            let mine = project.assignments.filter { $0.resourceUID == res.uid }
-            let rCost = mine.reduce(0) { $0 + $1.cost }, rActual = mine.reduce(0) { $0 + $1.actualCost }
+            // 8 is Project's material resource; 2 is a work or cost resource.
+            e.u16(RF.typeFlags, res.type == "material" ? 8 : 2)
+            let rCost = res.cost, rActual = res.actualCost
             e.f64(RF.cost, rCost * 100)
             e.f64(RF.actualCost, rActual * 100)
             e.f64(RF.remainingCost, (rCost - rActual) * 100)

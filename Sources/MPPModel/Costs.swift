@@ -14,30 +14,44 @@ import FoundationEssentials
 import Foundation
 #endif
 
-/// Costs as Microsoft Project calculates them for work resources: each hour
-/// of work at the standard rate in force that day, from the assignment's cost
-/// rate table, plus the table's cost per use; a task adds its fixed cost, and
-/// a summary adds up its children. Actual cost follows the accrual: at the
-/// start, at the end, or as work is done (prorated; cost per use is due once
-/// work has started). Overtime is not modelled.
+/// Costs as Microsoft Project calculates them: each hour of work at the
+/// standard rate in force that day, from the assignment's cost rate table,
+/// plus the table's cost per use; overtime work at the overtime rate in
+/// force. A material resource costs its units consumed at the rate (a rate
+/// per day for a variable consumption rate, once for a fixed amount) plus
+/// cost per use; a cost resource's assignment keeps its own amount. A task
+/// adds its fixed cost, and a summary adds up its children. Actual cost
+/// follows the accrual: at the start, at the end, or as work is done
+/// (prorated; cost per use is due once work has started).
 extension Project {
     /// Recalculates every assignment whose cost the plan as it was read
     /// (`was`) does not already describe, then every task's and summary's
-    /// cost from them. Assignments to material resources and to resources
-    /// without rates (cost resources) keep what they have.
+    /// cost from them, and every resource's total. An assignment with no
+    /// rate to work from (a cost resource, or work nobody pays for) keeps
+    /// what it has.
     public mutating func recalculateCosts(keepingFrom was: Project? = nil) {
         let time = workingTimes()
         let resources = Dictionary(uniqueKeysWithValues: self.resources.map { ($0.uid, $0) })
         let byUID = Dictionary(uniqueKeysWithValues: tasks.indices.map { (tasks[$0].uid, $0) })
         for i in assignments.indices {
             let a = assignments[i]
-            guard let ti = byUID[a.taskUID], let r = resources[a.resourceUID], r.type == "work",
-                  !r.costRateTables.isEmpty else { continue }
+            guard let ti = byUID[a.taskUID], let r = resources[a.resourceUID] else { continue }
             let t = tasks[ti]
             if let was, Self.sameCostInputs(a, t, r, in: was) { continue }
             let table = a.costRateTable < r.costRateTables.count ? r.costRateTables[a.costRateTable] : []
-            let (cost, actual) = Self.cost(of: a, on: t, rates: table, accrual: r.accrueAt, time: time(t),
+            guard !table.isEmpty else { continue }
+            let (cost, actual): (Double, Double)
+            switch r.type {
+            case "material":
+                (cost, actual) = Self.materialCost(of: a, on: t, rates: table, accrual: r.accrueAt,
+                                                   variable: r.materialRatePerDay, time: time(t),
+                                                   minutesPerDay: minutesPerDay)
+            case "cost":
+                continue
+            default:
+                (cost, actual) = Self.cost(of: a, on: t, rates: table, accrual: r.accrueAt, time: time(t),
                                            minutesPerDay: minutesPerDay)
+            }
             assignments[i].cost = cost
             assignments[i].actualCost = actual
         }
@@ -59,6 +73,17 @@ extension Project {
                 actual[t.parentUID, default: 0] += done
             }
         }
+        // A resource's total is the sum of its assignments, as Project shows it.
+        var resourceCost: [Int: Double] = [:], resourceActual: [Int: Double] = [:]
+        for a in assignments {
+            resourceCost[a.resourceUID, default: 0] += a.cost
+            resourceActual[a.resourceUID, default: 0] += a.actualCost
+        }
+        for i in self.resources.indices {
+            let uid = self.resources[i].uid
+            self.resources[i].cost = resourceCost[uid] ?? 0
+            self.resources[i].actualCost = resourceActual[uid] ?? 0
+        }
     }
 
     /// The task total over the leaves: what Project shows on its project
@@ -74,7 +99,8 @@ extension Project {
         else { return false }
         return wt.start == t.start && wt.finish == t.finish && wt.durationDays == t.durationDays
             && wt.percentComplete == t.percentComplete && wt.splits == t.splits && wt.calendar == t.calendar
-            && wa.units == a.units && wa.costRateTable == a.costRateTable
+            && wa.units == a.units && wa.overtimeWork == a.overtimeWork && wa.costRateTable == a.costRateTable
+            && wr.type == r.type && wr.materialRatePerDay == r.materialRatePerDay
             && wr.costRateTables == r.costRateTables && wr.accrueAt == r.accrueAt
             && wa.cost == a.cost && wa.actualCost == a.actualCost
     }
@@ -87,8 +113,10 @@ extension Project {
         }
     }
 
-    /// One assignment's cost and actual cost, its work laid over the rates
-    /// in force on the days it falls on.
+    /// One work assignment's cost and actual cost, its work laid over the
+    /// rates in force on the days it falls on. Overtime hours are part of
+    /// its work and cost the overtime rate in force, spread over the same
+    /// days as the work.
     static func cost(of a: Assignment, on t: ProjectTask, rates: [PayRate], accrual: String,
                      time: WorkingTime, minutesPerDay: Int) -> (Double, Double) {
         guard let start = t.start, let finish = t.finish, !rates.isEmpty else { return (0, 0) }
@@ -107,13 +135,23 @@ extension Project {
             return min(minutes, max(0, span))
         }
         let done = Int.clamped(Double(minutes) * Double(t.percentComplete) / 100)
+        let units = max(0, a.units)
+        // Overtime is work beyond the task's duration, so it sits on top of
+        // the regular minutes rather than inside them.
+        let regularMinutes = Double(minutes) * units
+        let overtime = min(regularMinutes, max(0, (a.overtimeWork ?? 0) * 60))
         var total = 0.0, actual = 0.0, before = 0
         for (n, rate) in rates.enumerated() {
             let upTo = n == rates.count - 1 ? minutes : work(until: rate.until ?? finish)
             guard upTo > before else { continue }
-            let perMinute = rate.standardPerHour / 60 * a.units
-            total += Double(upTo - before) * perMinute
-            actual += Double(max(0, min(done, upTo) - before)) * perMinute
+            let segment = Double(upTo - before) * units
+            let overtimeShare = regularMinutes > 0 ? segment / regularMinutes : 0
+            let overtimeMinutes = overtime * overtimeShare
+            total += segment * rate.standardPerHour / 60 + overtimeMinutes * rate.overtimePerHour / 60
+            let doneSegment = Double(max(0, min(done, upTo) - before)) * units
+            let doneOvertime = segment > 0 ? doneSegment * overtimeMinutes / segment : 0
+            actual += doneSegment * rate.standardPerHour / 60
+                + doneOvertime * rate.overtimePerHour / 60
             before = upTo
         }
         let first = rates.first { ($0.until ?? .distantFuture) > start } ?? rates[rates.count - 1]
@@ -122,6 +160,61 @@ extension Project {
         switch accrual {
         case "start": actual = t.percentComplete > 0 ? total : 0
         case "end": actual = t.percentComplete >= 100 ? total : 0
+        default: break
+        }
+        return ((total * 100).rounded() / 100, (actual * 100).rounded() / 100)
+    }
+
+    /// One material assignment's cost and actual cost: the quantity consumed
+    /// at the standard rate in force, plus the table's cost per use. A file
+    /// puts the consumed quantity in the assignment's work (4 tons for a fixed
+    /// amount, 6 tons for 2 a day over 3 days); a plan built in code has none,
+    /// so its units are the quantity, times the days for a variable rate. A
+    /// variable rate's quantity is spread over the rate periods; a fixed amount
+    /// is taken at the rate in force when the task starts.
+    static func materialCost(of a: Assignment, on t: ProjectTask, rates: [PayRate], accrual: String,
+                             variable: Bool, time: WorkingTime, minutesPerDay: Int) -> (Double, Double) {
+        guard let start = t.start, let finish = t.finish, !rates.isEmpty else { return (0, 0) }
+        let first = rates.first { ($0.until ?? .distantFuture) > start } ?? rates[rates.count - 1]
+        let units = max(0, a.units)
+        let percent = min(100, max(0, t.percentComplete))
+        let minutes = Int.clamped(t.durationDays * Double(minutesPerDay))
+        let done = Int.clamped(Double(minutes) * Double(percent) / 100)
+        let quantity = a.workHours > 0 ? a.workHours : (variable ? units * t.durationDays : units)
+        var total = 0.0, actual = 0.0
+        if variable {
+            let gaps = t.splits.filter { $0.workMinutes < minutes }
+            /// The task's working minutes from its start to `date`, its gaps left out.
+            func work(until date: Date) -> Int {
+                guard date > start else { return 0 }
+                var span = time.minutes(from: start, to: min(date, finish))
+                var at = 0
+                for g in gaps {
+                    let gapStart = g.workMinutes + at
+                    span -= max(0, min(span, gapStart + g.idleMinutes) - gapStart)
+                    at += g.idleMinutes
+                }
+                return min(minutes, max(0, span))
+            }
+            var before = 0
+            for (n, rate) in rates.enumerated() {
+                let upTo = n == rates.count - 1 ? minutes : work(until: rate.until ?? finish)
+                guard upTo > before else { continue }
+                let share = Double(upTo - before) / Double(max(1, minutes))
+                total += quantity * share * rate.standardPerHour
+                let doneShare = Double(max(0, min(done, upTo) - before)) / Double(max(1, minutes))
+                actual += quantity * doneShare * rate.standardPerHour
+                before = upTo
+            }
+        } else {
+            total = quantity * first.standardPerHour
+            actual = quantity * Double(percent) / 100 * first.standardPerHour
+        }
+        total += first.costPerUse
+        if done > 0 { actual += first.costPerUse }
+        switch accrual {
+        case "start": actual = percent > 0 ? total : 0
+        case "end": actual = percent >= 100 ? total : 0
         default: break
         }
         return ((total * 100).rounded() / 100, (actual * 100).rounded() / 100)

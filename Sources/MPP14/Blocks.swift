@@ -285,6 +285,8 @@ public enum MPP {
         public static let stop: UInt32 = 264
         public static let units: UInt32 = 7
         public static let work: UInt32 = 8
+        /// Var data `f64`: overtime work in thousandths of a minute.
+        public static let overtimeWork: UInt32 = 9
         public static let actualWork: UInt32 = 10
         public static let regularWork: UInt32 = 11
         public static let remainingWork: UInt32 = 12

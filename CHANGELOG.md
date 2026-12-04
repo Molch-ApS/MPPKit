@@ -42,6 +42,14 @@ with every pull request in it. Releases before 0.6.0 are described only there.
   value stays unwritten, and an absent element reads as nil), a task's
   Active, early dates and levelling fields, a resource's can-level and
   booking type, and an assignment's levelling delay (#1140).
+- Costs for every kind of resource, as Project calculates them: overtime work
+  at the overtime rate in force, a material resource's units consumed at its
+  rate plus cost per use (a variable rate each day, or a fixed amount once), a
+  cost resource's own amount, remaining cost on assignments, tasks and
+  resources, and a resource's total cost. `Assignment.overtimeWork` is read
+  from the file (a changed value is not written yet), and setters change a
+  resource's type, max units, table A rates, cost per use and accrual, and a
+  task's fixed cost and accrual (`CostCalculationTests`).
 
 ### Changed
 
