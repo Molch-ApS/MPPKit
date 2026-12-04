@@ -16,6 +16,21 @@ with every pull request in it. Releases before 0.6.0 are described only there.
   every delay back to 0. Checked against the plans Project saved in
   `Tests/Files/Levelling`; splitting an assignment whose units are above its
   resource's Max Units is not created yet.
+- Custom field formulas, evaluated as Project evaluates them (roadmap #1146):
+  `Formula` parses and evaluates the formula language for a task or a
+  resource — field references and renamed fields, string, number and date
+  literals, every operator with Project's precedence, and the documented
+  functions, including `Format`, the date functions, and the working-time
+  `ProjDateAdd`, `ProjDateSub`, `ProjDateDiff`, `ProjDurConv` and
+  `ProjDurValue`. Durations are minutes, an empty date
+  shows "NA" and a failed expression gives "#ERROR". `Project.formulaValues`
+  evaluates a formula for every task with summary roll-ups (`FormulaSummary`:
+  Sum, Max, Min, Average and Count All, which counts every task under the
+  summary as Project does), and `FormulaIndicator` tests a value against
+  Project's graphical-indicator criteria, giving the first matching id.
+  Reading and writing a formula in the file comes later; tests in
+  `Tests/MPP14Tests/FormulaTests.swift` and the Project-saved plans in
+  `Tests/Files/Formulas`, checked by `FormulaLabTests`.
 - Resource levelling fields, read and written, checked against a plan
   Project levelled (`Tests/Files/Leveling.mpp`):
   - `ProjectTask.levelingDelay` (minutes) with `levelingDelayUnits` (`d` or

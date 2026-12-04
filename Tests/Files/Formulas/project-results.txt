@@ -1,0 +1,370 @@
+**********************
+**********************
+  (Field | ID | Name | value <= formula)
+== operators-precedence ==
+pjTaskText1
+pjTaskText2
+pjTaskText3
+pjTaskText4
+pjTaskText5
+pjTaskText6
+pjTaskText7
+pjTaskFlag1
+pjTaskFlag2
+pjTaskFlag3
+pjTaskFlag4
+pjTaskFlag5
+pjTaskFlag6
+pjTaskFlag7
+  Text1 | 1 | Expr |    <= 1 + 2 * 3
+  Text2 | 1 | Expr |    <= (1 + 2) * 3
+  Text3 | 1 | Expr |    <= 2 ^ 3 ^ 2
+  Text4 | 1 | Expr |    <= -2 ^ 2
+  Text5 | 1 | Expr |    <= 10 \ 3
+  Text6 | 1 | Expr |    <= 10 Mod 3
+  Text7 | 1 | Expr |    <= 2 + 3 * 4 ^ 2
+  Flag1 | 1 | Expr | False   <= True Or False And False
+  Flag2 | 1 | Expr | False   <= Not True And False
+  Flag3 | 1 | Expr | False   <= True Xor False Eqv False
+  Flag4 | 1 | Expr | False   <= True Eqv False Imp True
+  Flag5 | 1 | Expr | False   <= 1 + 2 = 3
+  Flag6 | 1 | Expr | False   <= 1 < 2 And 2 < 3
+  Flag7 | 1 | Expr | False   <= 1 = 1 And 2 = 2 Or 1 = 2
+== string-concatenation ==
+pjTaskText1
+pjTaskText2
+pjTaskText3
+  Text1 | 1 | Alpha |    <= "a" & "b" & "c"
+  Text2 | 1 | Alpha |    <= 1 + 2 & 3
+  Text3 | 1 | Alpha |    <= "Task: " & [Name]
+== task-fields ==
+pjTaskText2
+  note: formula on Text3 failed: COMException: An unexpected error occurred with the method.
+pjTaskText4
+pjTaskText5
+pjTaskText6
+pjTaskDate2
+pjTaskFlag2
+pjTaskDate3
+pjTaskDate4
+pjTaskText7
+pjTaskText8
+  Text2 | 1 | Alpha |    <= [Duration]
+  Text3 | 1 | Alpha |    <= [Percent Complete]
+  Text4 | 1 | Alpha |    <= [Name]
+  Text5 | 1 | Alpha |    <= [Text1]
+  Text6 | 1 | Alpha |    <= [Number1]
+  Date2 | 1 | Alpha | NA   <= [Date1]
+  Flag2 | 1 | Alpha | False   <= [Flag1]
+  Date3 | 1 | Alpha | NA   <= [Start]
+  Date4 | 1 | Alpha | NA   <= [Finish]
+  Text7 | 1 | Alpha |    <= [Unique ID]
+  Text8 | 1 | Alpha |    <= [Outline Level]
+== field-alias ==
+pjTaskText2
+  Text2 | 1 | Alpha |    <= [Code]
+== resource-fields ==
+pjResourceText2
+pjResourceText3
+pjResourceText4
+pjResourceText5
+pjResourceText6
+pjResourceText7
+pjResourceText8
+pjResourceText9
+pjResourceText10
+  Text2 | 1 | Ana |    <= [Name]
+  Text3 | 1 | Ana |    <= [Max Units]
+  Text4 | 1 | Ana |    <= [Standard Rate]
+  Text5 | 1 | Ana |    <= [Overtime Rate]
+  Text6 | 1 | Ana |    <= [Cost Per Use]
+  Text7 | 1 | Ana |    <= [Text1]
+  Text8 | 1 | Ana |    <= [Number1]
+  Text9 | 1 | Ana |    <= [Work]
+  Text10 | 1 | Ana |    <= [Cost]
+== conversion-functions ==
+pjTaskText2
+pjTaskNumber1
+pjTaskNumber2
+pjTaskNumber3
+pjTaskDate1
+pjTaskNumber4
+pjTaskNumber5
+pjTaskText3
+pjTaskText4
+pjTaskText5
+pjTaskFlag1
+pjTaskFlag2
+pjTaskFlag3
+pjTaskFlag4
+pjTaskFlag5
+pjTaskFlag6
+pjTaskFlag7
+pjTaskFlag8
+pjTaskText6
+  Text2 | 1 | Values |    <= CStr(42)
+  Number2 | 1 | Values | 0   <= CInt(2.5)
+  Number3 | 1 | Values | 0   <= CInt(3.5)
+  Date1 | 1 | Values | 2027-01-04T00:00   <= CDate("1/4/2027")
+  Number4 | 1 | Values | 0   <= Val("12.5 days")
+  Number5 | 1 | Values | 0   <= Val("nonsense")
+  Text3 | 1 | Values |    <= Str(5)
+  Text4 | 1 | Values |    <= Str(-3)
+  Text5 | 1 | Values |    <= CStr(1.25)
+  Flag1 | 1 | Values | False   <= IsNull([Number19])
+  Flag2 | 1 | Values | False   <= IsNull([Number20])
+  Flag3 | 1 | Values | False   <= IsNull([Text1])
+  Flag4 | 1 | Values | False   <= IsNumeric([Number20])
+  Flag5 | 1 | Values | False   <= IsNumeric([Text1])
+  Flag6 | 1 | Values | False   <= IsDate([Date1])
+  Flag7 | 1 | Values | False   <= IsDate([Number20])
+  Flag8 | 1 | Values | False   <= IsError(1/0)
+  Text6 | 1 | Values |    <= CDbl("nonsense")
+== format ==
+  note: formula on Text1 failed: COMException: An unexpected error occurred with the method.
+  note: formula on Text2 failed: COMException: An unexpected error occurred with the method.
+  note: formula on Text3 failed: COMException: An unexpected error occurred with the method.
+pjTaskText4
+pjTaskText5
+pjTaskText6
+pjTaskText7
+pjTaskText8
+  note: formula on Text9 failed: COMException: An unexpected error occurred with the method.
+  note: formula on Text10 failed: COMException: An unexpected error occurred with the method.
+  Text1 | 1 | Format |    <= Format(1234.5, "#,##0.00")
+  Text2 | 1 | Format |    <= Format(0.256, "0.0%")
+  Text3 | 1 | Format |    <= Format(3, "000")
+  Text4 | 1 | Format |    <= Format(#1/4/2027#, "dddd")
+  Text5 | 1 | Format |    <= Format(#1/4/2027#, "ddd")
+  Text6 | 1 | Format |    <= Format(#1/4/2027#, "dd/mm/yyyy")
+  Text7 | 1 | Format |    <= Format(#1/4/2027#, "mmmm d, yyyy")
+  Text8 | 1 | Format |    <= Format(#1/4/2027#, "q")
+  Text9 | 1 | Format |    <= Format(1234.5, "Standard")
+  Text10 | 1 | Format |    <= Format(12.5, "Fixed")
+== math-functions ==
+pjTaskNumber1
+pjTaskNumber2
+pjTaskNumber3
+pjTaskNumber4
+pjTaskNumber5
+  note: formula on Number6 failed: COMException: An unexpected error occurred with the method.
+pjTaskNumber7
+pjTaskNumber8
+pjTaskNumber9
+pjTaskNumber10
+pjTaskNumber11
+pjTaskNumber12
+pjTaskText1
+pjTaskText2
+  Number1 | 1 | Math | 0   <= Abs(-5)
+  Number2 | 1 | Math | 0   <= Int(-1.5)
+  Number3 | 1 | Math | 0   <= Fix(-1.5)
+  Number4 | 1 | Math | 0   <= Round(2.5)
+  Number5 | 1 | Math | 0   <= Round(3.5)
+  Number6 | 1 | Math | 0   <= Round(1.2345, 2)
+  Number7 | 1 | Math | 0   <= Sgn(-3)
+  Number8 | 1 | Math | 0   <= Sgn(0)
+  Number9 | 1 | Math | 0   <= Sgn(3)
+  Number10 | 1 | Math | 0   <= Sqr(9)
+  Number11 | 1 | Math | 0   <= Exp(0)
+  Number12 | 1 | Math | 0   <= Log(1)
+  Text1 | 1 | Math |    <= Sqr(-1)
+  Text2 | 1 | Math |    <= Log(0)
+== string-functions ==
+pjTaskText1
+pjTaskText2
+pjTaskText3
+pjTaskText4
+pjTaskText5
+pjTaskNumber1
+  note: formula on Number2 failed: COMException: An unexpected error occurred with the method.
+pjTaskNumber3
+pjTaskText6
+pjTaskText7
+pjTaskText8
+pjTaskText9
+pjTaskText10
+pjTaskNumber4
+  Text1 | 1 | String |    <= Len("hello")
+  Text2 | 1 | String |    <= Left("abcdef", 3)
+  Text3 | 1 | String |    <= Right("abcdef", 3)
+  Text4 | 1 | String |    <= Mid("abcdef", 2, 3)
+  Text5 | 1 | String |    <= Mid("abcdef", 4)
+  Number1 | 1 | String | 0   <= InStr("abcdef", "cd")
+  Number2 | 1 | String | 0   <= InStr(3, "abcdef", "c")
+  Number3 | 1 | String | 0   <= InStr("abcdef", "zz")
+  Text6 | 1 | String |    <= LCase("ABC")
+  Text7 | 1 | String |    <= UCase("abc")
+  Text8 | 1 | String |    <= Trim("  ab  ")
+  Text9 | 1 | String |    <= LTrim("  ab  ")
+  Text10 | 1 | String |    <= RTrim("  ab  ")
+  Number4 | 1 | String | 0   <= Len(Left("abcdef", 2) & Right("abcdef", 2))
+== program-flow ==
+  note: formula on Text1 failed: COMException: An unexpected error occurred with the method.
+  note: formula on Text2 failed: COMException: An unexpected error occurred with the method.
+pjTaskText3
+  note: formula on Text4 failed: COMException: An unexpected error occurred with the method.
+  note: formula on Text5 failed: COMException: An unexpected error occurred with the method.
+  Text1 | 1 | Flow |    <= IIf(1 = 1, "yes", "no")
+  Text2 | 1 | Flow |    <= IIf(1 = 2, "yes", "no")
+  Text3 | 1 | Flow |    <= Switch(False, "a", True, "b", True, "c")
+  Text4 | 1 | Flow |    <= Choose(2, "a", "b", "c")
+  Text5 | 1 | Flow |    <= Choose(9, "a", "b")
+== date-functions ==
+pjTaskNumber1
+pjTaskNumber2
+pjTaskNumber3
+pjTaskNumber4
+  note: formula on Date1 failed: COMException: An unexpected error occurred with the method.
+pjTaskDate2
+pjTaskDate3
+pjTaskDate4
+pjTaskNumber5
+pjTaskNumber6
+pjTaskNumber7
+pjTaskNumber8
+pjTaskDate5
+pjTaskDate6
+pjTaskNumber9
+pjTaskFlag1
+pjTaskDate7
+pjTaskNumber10
+pjTaskNumber11
+  Number1 | 1 | Dates | 0   <= Year(#1/4/2027#)
+  Number2 | 1 | Dates | 0   <= Month(#1/4/2027#)
+  Number3 | 1 | Dates | 0   <= Day(#1/4/2027#)
+  Number4 | 1 | Dates | 0   <= Weekday(#1/4/2027#)
+  Date1 | 1 | Dates | NA   <= DateSerial(2027, 1, 4)
+  Date2 | 1 | Dates | NA   <= DateValue("January 4, 2027")
+  Date3 | 1 | Dates | NA   <= DateAdd("d", 7, #1/4/2027#)
+  Date4 | 1 | Dates | NA   <= DateAdd("m", 1, #1/31/2027#)
+  Number5 | 1 | Dates | 0   <= DateDiff("d", #1/1/2027#, #1/11/2027#)
+  Number6 | 1 | Dates | 0   <= DateDiff("m", #1/31/2027#, #3/1/2027#)
+  Number7 | 1 | Dates | 0   <= DatePart("q", #4/15/2027#)
+  Number8 | 1 | Dates | 0   <= DatePart("d", #4/15/2027#)
+  Date5 | 1 | Dates | NA   <= #1/4/2027# + 7
+  Date6 | 1 | Dates | NA   <= #1/11/2027# - 7
+  Number9 | 1 | Dates | 0   <= #1/11/2027# - #1/4/2027#
+  Flag1 | 1 | Dates | False   <= #1/4/2027# < #1/5/2027#
+  Date7 | 1 | Dates | NA   <= DateAdd("h", 2, DateSerial(2027, 1, 4) + 8/24)
+  Number10 | 1 | Dates | 0   <= Hour([Start])
+  Number11 | 1 | Dates | 0   <= Minute([Start])
+== now-date ==
+pjTaskDate1
+pjTaskDate2
+pjTaskNumber1
+  Date1 | 1 | Now | NA   <= Date()
+  Date2 | 1 | Now | NA   <= Now()
+  Number1 | 1 | Now | 0   <= Year(Date())
+== proj-date-add-sub ==
+  note: formula on Date1 failed: COMException: An unexpected error occurred with the method.
+  note: formula on Date2 failed: COMException: An unexpected error occurred with the method.
+  note: formula on Date3 failed: COMException: An unexpected error occurred with the method.
+  note: formula on Date4 failed: COMException: An unexpected error occurred with the method.
+  note: formula on Date5 failed: COMException: An unexpected error occurred with the method.
+  note: formula on Text1 failed: COMException: An unexpected error occurred with the method.
+  Date1 | 1 | Working time | NA   <= ProjDateAdd(Mon 4 Jan 08:00, 480)
+  Date2 | 1 | Working time | NA   <= ProjDateAdd(Mon 4 Jan 08:00, 540)
+  Date3 | 1 | Working time | NA   <= ProjDateAdd(Fri 8 Jan 16:00, 120)
+  Date4 | 1 | Working time | NA   <= ProjDateSub(Mon 4 Jan 08:00, 60)
+  Date5 | 1 | Working time | NA   <= ProjDateAdd(Fri 8 Jan 16:00, 120, "Standard")
+  Text1 | 1 | Working time |    <= ProjDateAdd(..., 60, "No such calendar")
+== proj-date-diff ==
+  note: formula on Number1 failed: COMException: An unexpected error occurred with the method.
+  note: formula on Number2 failed: COMException: An unexpected error occurred with the method.
+  note: formula on Number3 failed: COMException: An unexpected error occurred with the method.
+  Number1 | 1 | Working difference | 0   <= ProjDateDiff(Fri 15:00, Mon 10:00)
+  Number2 | 1 | Working difference | 0   <= ProjDateDiff(Sat 08:00, Sun 17:00)
+  Number3 | 1 | Working difference | 0   <= ProjDateDiff(Mon 10:00, Fri 15:00)
+== duration-functions ==
+pjTaskNumber1
+pjTaskNumber2
+pjTaskNumber3
+pjTaskNumber4
+pjTaskNumber5
+pjTaskNumber6
+  note: formula on Text1 failed: COMException: An unexpected error occurred with the method.
+  note: formula on Text2 failed: COMException: An unexpected error occurred with the method.
+pjTaskNumber7
+  Number1 | 1 | Two days | 0   <= ProjDurValue([Duration])
+  Number2 | 1 | Two days | 0   <= ProjDurValue("3d")
+  Number3 | 1 | Two days | 0   <= ProjDurValue("4h")
+  Number4 | 1 | Two days | 0   <= ProjDurConv([Duration], "h")
+  Number5 | 1 | Two days | 0   <= ProjDurConv([Duration], "d")
+  Number6 | 1 | Two days | 0   <= ProjDurConv([Duration], "m")
+  Text1 | 1 | Two days |    <= ProjDurFormat([Duration], "h")
+  Text2 | 1 | Two days |    <= ProjDurFormat([Duration], "d")
+  Number7 | 1 | Two days | 0   <= [Duration] / 480
+== null-na ==
+pjTaskDate2
+pjTaskText2
+pjTaskNumber1
+pjTaskText3
+pjTaskFlag1
+pjTaskText4
+pjTaskText5
+pjTaskText6
+pjTaskText7
+pjTaskText8
+  note: formula on Text9 failed: COMException: An unexpected error occurred with the method.
+  note: formula on Text10 failed: COMException: An unexpected error occurred with the method.
+  note: formula on Text11 failed: COMException: An unexpected error occurred with the method.
+  Date2 | 1 | Nulls | NA   <= [Date9]
+  Text2 | 1 | Nulls |    <= IIf(IsNull([Date9]), "NA", "set")
+  Number1 | 1 | Nulls | 0   <= [Number9] + 1
+  Text3 | 1 | Nulls |    <= CStr([Number9])
+  Flag1 | 1 | Nulls | False   <= [Flag9]
+  Text4 | 1 | Nulls |    <= 1 / 0
+  Text5 | 1 | Nulls |    <= 1 \ 0
+  Text6 | 1 | Nulls |    <= 1 Mod 0
+  Text7 | 1 | Nulls |    <= "abc" * 2
+  Text8 | 1 | Nulls |    <= Year([Date9])
+  Text9 | 1 | Nulls |    <= [No Such Field]
+  Text10 | 1 | Nulls |    <= NoSuchFunction(1)
+  Text11 | 1 | Nulls |    <= 1 +
+== summary-rollups ==
+pjTaskNumber2
+  -- Sum --
+  Number2 | 1 | Summary | 0   <= [Number1] rolled up as Sum
+  Number2 | 2 | A | 0   <= [Number1] rolled up as Sum
+  Number2 | 3 | Child summary | 0   <= [Number1] rolled up as Sum
+  Number2 | 4 | B | 0   <= [Number1] rolled up as Sum
+  Number2 | 5 | C | 0   <= [Number1] rolled up as Sum
+  -- Max --
+  Number2 | 1 | Summary | 0   <= [Number1] rolled up as Max
+  Number2 | 2 | A | 0   <= [Number1] rolled up as Max
+  Number2 | 3 | Child summary | 0   <= [Number1] rolled up as Max
+  Number2 | 4 | B | 0   <= [Number1] rolled up as Max
+  Number2 | 5 | C | 0   <= [Number1] rolled up as Max
+  -- Min --
+  Number2 | 1 | Summary | 0   <= [Number1] rolled up as Min
+  Number2 | 2 | A | 0   <= [Number1] rolled up as Min
+  Number2 | 3 | Child summary | 0   <= [Number1] rolled up as Min
+  Number2 | 4 | B | 0   <= [Number1] rolled up as Min
+  Number2 | 5 | C | 0   <= [Number1] rolled up as Min
+  -- Average --
+  Number2 | 1 | Summary | 4   <= [Number1] rolled up as Average
+  Number2 | 2 | A | 0   <= [Number1] rolled up as Average
+  Number2 | 3 | Child summary | 2   <= [Number1] rolled up as Average
+  Number2 | 4 | B | 0   <= [Number1] rolled up as Average
+  Number2 | 5 | C | 0   <= [Number1] rolled up as Average
+  -- Count --
+  Number2 | 1 | Summary | 0   <= [Number1] rolled up as Count
+  Number2 | 2 | A | 0   <= [Number1] rolled up as Count
+  Number2 | 3 | Child summary | 0   <= [Number1] rolled up as Count
+  Number2 | 4 | B | 0   <= [Number1] rolled up as Count
+  Number2 | 5 | C | 0   <= [Number1] rolled up as Count
+== indicator-values ==
+pjTaskNumber2
+  Number2 | 1 | Low | 0   <= [Number1]
+  Number2 | 2 | Inside | 0   <= [Number1]
+  Number2 | 3 | Edge | 0   <= [Number1]
+  Number2 | 4 | High | 0   <= [Number1]
+  -- text criteria: Done / Urgent work / Waiting / On hold --
+pjTaskText2
+  Text2 | 1 | Low |    <= [Text1]
+  Text2 | 2 | Inside |    <= [Text1]
+  Text2 | 3 | Edge |    <= [Text1]
+  Text2 | 4 | High |    <= [Text1]
+**********************
+**********************
