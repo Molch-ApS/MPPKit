@@ -56,6 +56,10 @@ public final class MPP14File {
         let cfb = try CFBFile(bytes: bytes)
         self.root = cfb.root
         self.rootCLSID = cfb.rootCLSID
+        // A protected file's project streams are encrypted; Props14 says so in the clear.
+        if let props14 = try? cfb.root.stream("Props14"), (MPP.parseProps(props14).values[0x3540_0000]?.first ?? 0) & 1 != 0 {
+            throw MPPError.passwordProtected
+        }
         let propsPath = "\(MPP.projectStorage)/Props"
         guard let raw = try? cfb.root.stream(path: propsPath) else {
             // Earlier Project versions keep the project in a storage named

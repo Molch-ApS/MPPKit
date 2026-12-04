@@ -33,6 +33,10 @@ func usage() {
       mppdump check <file.mpp>...
       mppdump fixbits <in.mpp> <out.mpp>
       mppdump baselines <template.mpp> <out.mpp> [count]
+      mppdump protection <file.mpp> [write reservation password]
+      mppdump unlock <in.mpp> <password> <out.mpp>
+      mppdump protect <in.mpp> <out.mpp> [--password P] [--write-reservation P|keep]
+                      [--read-only-recommended] [--rewrite]
 
     COMMANDS
       tree        container tree: every storage and stream with its size
@@ -56,6 +60,13 @@ func usage() {
       fixbits     set every var-field meta bit from the record's own values and
                   change nothing else (repairs files written before that fix)
       xml         export as Microsoft Project XML (MSPDI): mppdump xml <file.mpp> <out.xml>
+      protection  which protections the file has: protection password, write
+                  reservation, read-only recommended; with a password, whether it
+                  is the write reservation password
+      unlock      the file without its protection password (other protections stay)
+      protect     put protection on a plain file, replacing what it had;
+                  --rewrite first reads the plan and writes it again with
+                  MPPKit's writer, the file itself as the template, as the app saves
       schedcheck  reschedule with MPPKit and compare with the dates, late dates
                   and critical path Project saved in the file
                   (set SCHEDCHECK_LIST=n to list n differing tasks)
@@ -149,6 +160,61 @@ if command == "synthfile" {
         options.scrubTemplateIdentity = true
         try MPP14Writer(template: try MPP14Template.neutralized(source), options: options).write(p, to: URL(fileURLWithPath: args[3]))
         print("wrote \(args[3]): \(p.tasks.count) tasks")
+        exit(0)
+    } catch { fail("\(error)") }
+}
+
+if command == "protection" {
+    do {
+        let bytes = [UInt8](try Data(contentsOf: URL(fileURLWithPath: path)))
+        let state = try MPP14Protection.state(of: bytes)
+        print("protection password: \(state.openPassword ? "yes" : "no")")
+        print("write reservation:   \(state.writeReservation ? "yes" : "no")")
+        print("read-only recommended: \(state.readOnlyRecommended ? "yes" : "no")")
+        if args.count >= 4 {
+            let right = try MPP14Protection.checkWriteReservation(bytes, password: args[3])
+            print("write reservation password \(right ? "matches" : "does not match")")
+        }
+        exit(0)
+    } catch { fail("\(error)") }
+}
+
+if command == "unlock" {
+    guard args.count >= 5 else { usage(); exit(2) }
+    do {
+        let bytes = [UInt8](try Data(contentsOf: URL(fileURLWithPath: path)))
+        try Data(try MPP14Protection.unlock(bytes, password: args[3])).write(to: URL(fileURLWithPath: args[4]))
+        print("wrote \(args[4])")
+        exit(0)
+    } catch { fail("\(error)") }
+}
+
+if command == "protect" {
+    guard args.count >= 4 else { usage(); exit(2) }
+    var settings = MPP14Protection.Settings()
+    var rewrite = false
+    var i = 4
+    while i < args.count {
+        switch args[i] {
+        case "--password" where i + 1 < args.count: settings.openPassword = args[i + 1]; i += 1
+        case "--write-reservation" where i + 1 < args.count:
+            settings.writeReservation = args[i + 1] == "keep" ? .keep : .password(args[i + 1]); i += 1
+        case "--read-only-recommended": settings.readOnlyRecommended = true
+        case "--rewrite": rewrite = true
+        default: usage(); exit(2)
+        }
+        i += 1
+    }
+    do {
+        var bytes = [UInt8](try Data(contentsOf: URL(fileURLWithPath: path)))
+        if rewrite {
+            let project = try MPP14File(bytes: bytes).readProject()
+            var options = MPP14Writer.Options()
+            options.scrubTemplateIdentity = false
+            bytes = try MPP14Writer(template: bytes, options: options).build(project)
+        }
+        try Data(try MPP14Protection.protect(bytes, settings)).write(to: URL(fileURLWithPath: args[3]))
+        print("wrote \(args[3])")
         exit(0)
     } catch { fail("\(error)") }
 }
