@@ -59,6 +59,16 @@ with every pull request in it. Releases before 0.6.0 are described only there.
   `Project.earnedValue` gives them for a task (a summary rolled up from its
   children), an assignment and the whole plan, at the status date and against
   the plan's earned value baseline and each task's method.
+- Resource load as Project computes it: `Project.dailyLoad(of:)` and
+  `weeklyWork(of:)` (work in minutes, with the units carried at the busiest
+  moment), `loadSpans(of:)`, `peakUnits(of:)` and
+  `overAllocatedPeriods(of:)`. An assignment's work is spread over its working
+  days on its resource's calendar (and its task's calendar where it has one),
+  flat where the model has no contour. A resource is overallocated when a
+  day's work is more than Max Units allow in that day's working time (Day by
+  Day, as Project checks); `peakLoad`, `isOverAllocated`,
+  `overAllocatedTasks`, `allocationSummary` and `weeklyLoad` follow the same
+  figures.
 
 ### Changed
 
