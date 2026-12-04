@@ -654,6 +654,8 @@ public final class MPP14File {
             }
             r.costRateTables = Self.readCostRateTables(k, i: i, uid: Int(uid))
             r.accrueAt = MPP.accrual(k.u16(i, MPP.ResourceField.accrueAt))
+            r.cost = (k.f64(i, MPP.ResourceField.cost) ?? 0) / 100
+            r.actualCost = (k.f64(i, MPP.ResourceField.actualCost) ?? 0) / 100
             r.baselines = Self.readResourceBaselines(k, uid: Int(uid))
             readCustomFields(k, uid: Int(uid), resource: true,
                                   text: &r.text, numbers: &r.numbers,
@@ -714,6 +716,10 @@ public final class MPP14File {
             a.actualCost = (k.f64(i, MPP.AssignmentField.actualCost) ?? 0) / 100
             if let auid = k.u32(i, MPP.AssignmentField.uniqueID) {
                 a.uid = Int(auid)
+                if let raw = k.varBytes(Int(auid), MPP.AssignmentField.overtimeWork),
+                   let minutes = BinaryReader(raw).f64(at: 0)?.fromFile {
+                    a.overtimeWork = minutes / 60_000
+                }
                 a.baselines = Self.readAssignmentBaselines(k, uid: Int(auid))
             }
             out.append(a)

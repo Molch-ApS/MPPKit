@@ -349,6 +349,8 @@ public struct ProjectTask: Identifiable, Equatable, Sendable {
     /// (`Project.recalculateCosts`).
     public var cost: Double = 0
     public var actualCost: Double = 0
+    /// Project's Remaining Cost: cost less actual cost.
+    public var remainingCost: Double { cost - actualCost }
     public var created: Date?
     /// Text1...Text30, keyed by field number.
     public var text: [Int: String] = [:]
@@ -494,8 +496,9 @@ public struct Resource: Identifiable, Equatable, Sendable {
     public var email: String = ""
     /// 1.0 means 100%.
     public var maxUnits: Double = 1.0
-    /// `work` or `material` (read from the file; a cost resource reads as
-    /// `work` without rates). Only `work` is written.
+    /// `work`, `material` or `cost` (read from the file; a cost resource reads
+    /// as `work` without rates). The writer writes `material`; `cost` has no
+    /// value read from the format yet, so it is written as a work resource.
     public var type: String = "work"
     /// Whether levelling may delay this resource's assignments. On by default.
     public var canLevel: Bool = true
@@ -510,8 +513,20 @@ public struct Resource: Identifiable, Equatable, Sendable {
     /// Cost rate tables A to E, each its pay rates in date order. Empty when
     /// the file has none.
     public var costRateTables: [[PayRate]] = []
-    /// When a work resource's cost falls due: `start`, `end` or `prorated`.
+    /// For a material resource in a plan built in code, whether a rate is
+    /// charged for each day the assignment uses its units (a variable
+    /// consumption rate) rather than once for the units it names (a fixed
+    /// amount). A file stores the consumed quantity in the assignment's work,
+    /// so a plan read from a file needs no switch.
+    public var materialRatePerDay: Bool = false
+    /// When a resource's cost falls due: `start`, `end` or `prorated`.
     public var accrueAt: String = "prorated"
+    /// The total cost of this resource's assignments, in currency units, as
+    /// `Project.recalculateCosts` sums it and Project shows it.
+    public var cost: Double = 0
+    public var actualCost: Double = 0
+    /// Project's Remaining Cost: cost less actual cost.
+    public var remainingCost: Double { cost - actualCost }
     public var guid: [UInt8] = []
     /// Text1...Text30, keyed by field number.
     public var text: [Int: String] = [:]
@@ -540,6 +555,10 @@ public struct Assignment: Equatable, Sendable {
     public var units: Double = 1.0
     /// Read from the file; the writer derives work from the task's duration.
     public var workHours: Double = 0
+    /// Overtime hours beyond the task's duration, if known; costed at the
+    /// overtime rate in force. Read from the file as Overtime Work; the writer
+    /// does not save a changed value yet.
+    public var overtimeWork: Double?
     /// Resource levelling delay, in minutes; 0 by default.
     public var levelingDelay: Double = 0
     public var start: Date?
@@ -549,6 +568,8 @@ public struct Assignment: Equatable, Sendable {
     /// As Project calculated them (read from the file), or MPPKit's.
     public var cost: Double = 0
     public var actualCost: Double = 0
+    /// Project's Remaining Cost: cost less actual cost.
+    public var remainingCost: Double { cost - actualCost }
     public var baselines: [Int: Baseline] = [:]
 
     public init(taskUID: Int, resourceUID: Int, units: Double = 1.0) {
