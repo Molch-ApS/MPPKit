@@ -171,10 +171,15 @@ extension Project {
         }
         assignments.removeAll { $0.taskUID == uid }
         assignments.append(contentsOf: keep)
-        // A fixed-work task keeps its work: new units change its duration.
-        if let i = tasks.firstIndex(where: { $0.uid == uid }), tasks[i].taskType == TaskType.fixedWork.rawValue,
-           tasks[i].workHours > 0 {
-            setWork(tasks[i].workHours, of: uid)
+        // A fixed-work or effort-driven task keeps its work: the new units
+        // change its duration. Otherwise the duration stays and the work
+        // follows (#685).
+        if let i = tasks.firstIndex(where: { $0.uid == uid }) {
+            if tasks[i].taskType == TaskType.fixedWork.rawValue || tasks[i].effortDriven {
+                setWork(workHours(of: uid), of: uid)
+            } else {
+                tasks[i].workHours = derivedWorkHours(of: uid)
+            }
         }
     }
 
@@ -214,13 +219,16 @@ extension Project {
         }
     }
 
-    /// Set one assignment's units. A fixed-work task keeps its work, so its
-    /// duration changes; other tasks keep their duration and their work
-    /// follows. 2 people on 48 hours of fixed work take 3 days, 3 people 2.
+    /// Set one assignment's units. A fixed-work or fixed-units task keeps its
+    /// work, so its duration changes (Project keeps the work when units
+    /// change); a fixed-duration task keeps its duration and its work follows.
+    /// 2 people on 48 hours of fixed work take 3 days, 3 people 2.
     public mutating func setUnits(_ units: Double, taskUID: Int, resourceUID: Int) {
         guard let a = assignments.firstIndex(where: { $0.taskUID == taskUID && $0.resourceUID == resourceUID }),
               let i = tasks.firstIndex(where: { $0.uid == taskUID }) else { return }
-        let work = tasks[i].taskType == TaskType.fixedWork.rawValue ? workHours(of: taskUID) : nil
+        let type = tasks[i].taskType
+        let work = (type == TaskType.fixedWork.rawValue || type == TaskType.fixedUnits.rawValue)
+            ? workHours(of: taskUID) : nil
         assignments[a].units = max(0, units)
         if let work { setWork(work, of: taskUID) } else { tasks[i].workHours = derivedWorkHours(of: taskUID) }
     }
@@ -304,6 +312,9 @@ extension Project {
     /// "critical" as the same statement rather than maintaining two flags.
     /// Total slack in working minutes (see `totalFloatMinutes`).
     public func totalSlack(uid: Int) -> Int? { totalFloatMinutes(uid: uid) }
+
+    /// Free slack in working minutes (see `freeFloatMinutes`).
+    public func freeSlack(uid: Int) -> Int? { freeFloatMinutes(uid: uid) }
 
     /// Which workstream (top-level phase) a task belongs to, as an index.
     ///

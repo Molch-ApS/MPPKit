@@ -82,13 +82,13 @@ final class EditingTests: XCTestCase {
         XCTAssertEqual(p.task(uid: 2)?.finish, MPPTime.date(2026, 1, 8, 17))
     }
 
-    /// The other task types keep their duration when units change, and a
-    /// fixed-duration task meets new work with new units.
-    func testOtherTaskTypesKeepTheirDuration() {
+    /// A fixed-units task keeps its work when units change (its duration
+    /// follows), and a fixed-duration task meets new work with new units.
+    func testUnitsAndDurationChanges() {
         var p = plan()
         p.setUnits(2, taskUID: 2, resourceUID: 1)
-        XCTAssertEqual(p.task(uid: 2)?.durationDays, 2)
-        XCTAssertEqual(p.task(uid: 2)?.workHours, 32)
+        XCTAssertEqual(p.task(uid: 2)?.durationDays, 1)   // work kept, duration halves
+        XCTAssertEqual(p.task(uid: 2)?.workHours, 16)
         p.setWork(16, of: 2)
         XCTAssertEqual(p.task(uid: 2)?.durationDays, 1)
 

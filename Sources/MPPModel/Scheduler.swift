@@ -155,6 +155,22 @@ public enum Scheduler {
         }
         let leafOrder = order.filter { children[$0] == nil }
 
+        // A summary's Start/Finish No Earlier Than moves its children, as
+        // Project moves them: each leaf under it starts/finishes no earlier
+        // than the date (#685).
+        var summaryStartFloor: [Int: Date] = [:]
+        var summaryFinishFloor: [Int: Date] = [:]
+        for t in project.tasks where children[t.uid] != nil {
+            guard let d = t.constraintDate else { continue }
+            switch t.constraint {
+            case "SNET":
+                for leaf in leaves(under: t.uid) { summaryStartFloor[leaf] = max(summaryStartFloor[leaf] ?? .distantPast, d) }
+            case "FNET":
+                for leaf in leaves(under: t.uid) { summaryFinishFloor[leaf] = max(summaryFinishFloor[leaf] ?? .distantPast, d) }
+            default: break
+            }
+        }
+
         /// Forward pass. `notBefore` holds starts imposed from outside the pass:
         /// as-late-as-possible tasks placed at their late start.
         /// The working minutes each task's levelling delay added to its
@@ -165,6 +181,15 @@ public enum Scheduler {
             for uid in order {
                 var task = project.tasks[index[uid]!]
                 if let kids = children[uid] {
+                    // A manually scheduled summary keeps its own dates over its
+                    // automatic children (#685).
+                    if task.manual, task.start != nil, task.finish != nil {
+                        task.summary = true
+                        task.earlyStart = task.start
+                        task.earlyFinish = task.finish
+                        project.tasks[index[uid]!] = task
+                        continue
+                    }
                     let spans = kids.map { project.tasks[index[$0]!] }
                     task.start = spans.compactMap(\.start).min()
                     task.finish = spans.compactMap(\.finish).max()
@@ -172,6 +197,8 @@ public enum Scheduler {
                         task.durationDays = Double(projectTime.minutes(from: s, to: f)) / Double(project.minutesPerDay)
                     }
                     task.summary = true
+                    task.earlyStart = task.start
+                    task.earlyFinish = task.finish
                     project.tasks[index[uid]!] = task
                     continue
                 }
@@ -211,6 +238,8 @@ public enum Scheduler {
                 case "FNET": if let d = task.constraintDate { finishFloor = max(finishFloor ?? .distantPast, d) }
                 default: break
                 }
+                if let f = summaryStartFloor[uid] { start = max(start, f) }
+                if let f = summaryFinishFloor[uid] { finishFloor = max(finishFloor ?? .distantPast, f) }
                 if let floor = notBefore[uid] { start = max(start, floor) }
                 // A levelling delay moves the start on from where the links and
                 // constraints put it: round the clock for elapsed units, else in
@@ -265,6 +294,8 @@ public enum Scheduler {
                 // "No later than" wins over links when the project honours
                 // constraint dates (Project's default): the task is held at
                 // the date, and the late links show as negative slack.
+                task.earlyStart = start
+                task.earlyFinish = finish
                 if project.honorsConstraintDates, started == nil, let d = task.constraintDate {
                     if task.constraint == "SNLT", start > d {
                         start = d
@@ -294,7 +325,9 @@ public enum Scheduler {
         /// Backward pass: the latest each leaf can start and finish without
         /// delaying the project finish or breaking a constraint.
         func backward() throws {
-            guard let projectFinish = leafOrder.compactMap({ project.tasks[index[$0]!].finish }).max() else { return }
+            // A manual summary's dates can extend past its leaves, so the pass
+            // starts from the latest finish anywhere, not only among leaves.
+            guard let projectFinish = project.tasks.compactMap(\.finish).max() else { return }
             var stopDate: [Int: Date] = [:]
             /// Per link: the earliest late start (or stop date, for work under
             /// way) and late finish among the unfinished leaves it binds.

@@ -627,8 +627,10 @@ private final class Session {
                 unitsWord = word
             }
             e.u16(F.actualDurationUnits, unitsWord)
-            for f in [F.start, F.earlyStart] { e.ts(f, start) }
-            for f in [F.finish, F.earlyFinish] { e.ts(f, finish) }
+            e.ts(F.start, start)
+            e.ts(F.earlyStart, task?.earlyStart ?? start)
+            e.ts(F.finish, finish)
+            e.ts(F.earlyFinish, task?.earlyFinish ?? finish)
             e.ts(F.lateStart, task?.lateStart ?? start)
             e.ts(F.lateFinish, task?.lateFinish ?? finish)
             if task != nil || own.records[0] == nil { e.ts(F.created, task?.created ?? now) }

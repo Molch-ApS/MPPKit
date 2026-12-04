@@ -563,6 +563,8 @@ public final class MPP14File {
             task.percentComplete = Int(k.u16(i, MPP.TaskField.percentComplete) ?? 0)
             task.lateStart = k.timestamp(i, MPP.TaskField.lateStart)
             task.lateFinish = k.timestamp(i, MPP.TaskField.lateFinish)
+            task.earlyStart = k.timestamp(i, MPP.TaskField.earlyStart)
+            task.earlyFinish = k.timestamp(i, MPP.TaskField.earlyFinish)
             task.actualStart = k.timestamp(i, MPP.TaskField.actualStart)
             task.actualFinish = k.timestamp(i, MPP.TaskField.actualFinish)
             task.workHours = Self.hours(k.f64(i, MPP.TaskField.work))
@@ -587,8 +589,9 @@ public final class MPP14File {
             task.actualCost = (k.f64(i, MPP.TaskField.actualCost) ?? 0) / 100
             task.manual = k.manuallyScheduled(i)
             // A manual task's Start/Finish fields hold what the scheduler would
-            // have computed; the dates Project shows are the manual pair.
-            if task.manual, !task.summary,
+            // have computed; the dates Project shows are the manual pair. A
+            // manual summary too: its own dates, not its children's span (#685).
+            if task.manual,
                let ms = k.timestamp(i, MPP.TaskField.manualStart),
                let mf = k.timestamp(i, MPP.TaskField.manualFinish) {
                 task.start = ms

@@ -293,6 +293,13 @@ public struct ProjectTask: Identifiable, Equatable, Sendable {
     /// the critical path.
     public var lateStart: Date?
     public var lateFinish: Date?
+    /// The earliest dates the network (links and "no earlier than"
+    /// constraints) gives, before a "no later than" constraint pulls the task
+    /// earlier. Total and free slack are measured against these, not `start`/
+    /// `finish`, so a task held earlier than its links shows negative slack.
+    /// Equal to `start`/`finish` for a task with no binding constraint.
+    public var earlyStart: Date?
+    public var earlyFinish: Date?
     /// Total work, in hours.
     public var workHours: Double = 0
     /// 0...1000, where 500 is normal.

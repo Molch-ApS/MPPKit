@@ -16,12 +16,29 @@ with every pull request in it. Releases before 0.6.0 are described only there.
   - `Resource.canLevel` (on by default) and `Resource.bookingType`
     (committed by default, proposed);
   - `Project.levelFrom` and `Project.levelTo`, the plan's levelling window.
+- Free slack (`Project.freeFloatMinutes`, `freeFloats` and `freeSlack`),
+  computed as Project computes it: how far a task can slip before delaying a
+  successor's early start, or, with no successor, the project finish.
+- A task's early dates (`ProjectTask.earlyStart` and `earlyFinish`) are read
+  and written, so total and free slack are measured against the dates the
+  network gives rather than the dates a "no later than" constraint holds the
+  task at.
 
 ### Changed
 
 - The scheduler follows a task's levelling delay, as Project does: the task
   starts that long after its links and constraints allow (elapsed delays
   round the clock), and the tasks before it gain no float from it.
+
+### Fixed
+
+- The scheduler gives Project's dates and slack for a task held against its
+  links by a Start or Finish No Later Than (the overlap shows as negative slack
+  on both tasks), a Start No Earlier Than on a summary (it moves the summary's
+  children), and a manually scheduled summary (it keeps its own dates, which
+  are now read too). Each was checked against plans Project saved for it.
+- A fixed-units task keeps its work when its units change, so its duration
+  follows; an effort-driven task keeps its work when a resource is added.
 
 ## 0.10.0
 
