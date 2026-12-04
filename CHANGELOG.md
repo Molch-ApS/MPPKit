@@ -27,6 +27,12 @@ with every pull request in it. Releases before 0.6.0 are described only there.
   and written, so total and free slack are measured against the dates the
   network gives rather than the dates a "no later than" constraint holds the
   task at.
+- Microsoft Project XML (`MSPDI`) reads and writes the plan options and the
+  scheduling and levelling fields the `.mpp` reader and writer already do:
+  the `Project` scheduling options and every `ProjectOptions` value (a nil
+  value stays unwritten, and an absent element reads as nil), a task's
+  Active, early dates and levelling fields, a resource's can-level and
+  booking type, and an assignment's levelling delay (#1140).
 
 ### Changed
 
