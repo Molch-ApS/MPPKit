@@ -214,6 +214,13 @@ public enum RelationType: String, CaseIterable, Sendable {
     case startToStart = "SS"
 }
 
+/// How a resource is booked: Project's Booking Type. A file without the
+/// value means committed.
+public enum BookingType: String, CaseIterable, Codable, Sendable {
+    case committed
+    case proposed
+}
+
 /// One rate of a resource's cost rate table, in force until `until` (the
 /// last has none): standard and overtime pay per hour of work, and a cost
 /// for each use.
@@ -279,6 +286,14 @@ public struct ProjectTask: Identifiable, Equatable, Sendable {
     public var constraintDate: Date?
     public var deadline: Date?
     public var percentComplete: Int = 0
+    /// The task's earned value method: `percentComplete` (% Complete) or
+    /// `physicalPercentComplete` (Physical % Complete); `nil` means the plan's
+    /// default (`ProjectOptions.earnedValueMethod`). A task set back to
+    /// % Complete keeps an explicit `percentComplete`, not `nil`.
+    public var earnedValueMethod: ProjectOptions.EarnedValueMethod?
+    /// Physical % Complete, a whole percent, once the task has one set; `nil`
+    /// means the file has no value for it.
+    public var physicalPercentComplete: Int?
     public var actualStart: Date?
     public var actualFinish: Date?
     /// The latest dates the task can have without delaying the project, from
@@ -286,10 +301,39 @@ public struct ProjectTask: Identifiable, Equatable, Sendable {
     /// the critical path.
     public var lateStart: Date?
     public var lateFinish: Date?
+    /// The earliest dates the network (links and "no earlier than"
+    /// constraints) gives, before a "no later than" constraint pulls the task
+    /// earlier. Total and free slack are measured against these, not `start`/
+    /// `finish`, so a task held earlier than its links shows negative slack.
+    /// Equal to `start`/`finish` for a task with no binding constraint.
+    public var earlyStart: Date?
+    public var earlyFinish: Date?
     /// Total work, in hours.
     public var workHours: Double = 0
     /// 0...1000, where 500 is normal.
     public var priority: Int = 500
+    /// Project's Active: an inactive task keeps its dates but does no work,
+    /// and the scheduler passes its links on as if it took no time.
+    public var active: Bool = true
+    /// Resource levelling delay, in minutes; 0 by default. `levelingDelayUnits`
+    /// says whether the minutes count wall-clock time ("ed", elapsed days) or
+    /// working time ("d").
+    public var levelingDelay: Double = 0
+    /// The units the levelling delay is shown and counted in: "d" (days) or
+    /// "ed" (elapsed days).
+    public var levelingDelayUnits: String = "ed"
+    /// "Leveling Can Split": levelling may split the task. On by default.
+    public var levelingCanSplit: Bool = true
+    /// "Level Assignments": level the task's assignments individually. On by
+    /// default.
+    public var levelAssignments: Bool = true
+    /// The start the task had before a levelling run moved it, if the file says.
+    /// Project writes these as it saves (after a levelling run, the dates
+    /// before it; otherwise the task's own) and doesn't read them back, so
+    /// they are kept as read, for other programs.
+    public var preleveledStart: Date?
+    /// The finish the task had before a levelling run moved it, if the file says.
+    public var preleveledFinish: Date?
     /// `fixed_units`, `fixed_duration` or `fixed_work`.
     public var taskType: String = "fixed_units"
     public var effortDriven: Bool = false
@@ -313,6 +357,8 @@ public struct ProjectTask: Identifiable, Equatable, Sendable {
     /// (`Project.recalculateCosts`).
     public var cost: Double = 0
     public var actualCost: Double = 0
+    /// Project's Remaining Cost: cost less actual cost.
+    public var remainingCost: Double { cost - actualCost }
     public var created: Date?
     /// Text1...Text30, keyed by field number.
     public var text: [Int: String] = [:]
@@ -458,9 +504,14 @@ public struct Resource: Identifiable, Equatable, Sendable {
     public var email: String = ""
     /// 1.0 means 100%.
     public var maxUnits: Double = 1.0
-    /// `work` or `material` (read from the file; a cost resource reads as
-    /// `work` without rates). Only `work` is written.
+    /// `work`, `material` or `cost` (read from the file; a cost resource reads
+    /// as `work` without rates). The writer writes `material`; `cost` has no
+    /// value read from the format yet, so it is written as a work resource.
     public var type: String = "work"
+    /// Whether levelling may delay this resource's assignments. On by default.
+    public var canLevel: Bool = true
+    /// Committed (the default) or proposed.
+    public var bookingType: BookingType = .committed
     /// Custom WBS-style code for the resource.
     public var code: String = ""
     /// Group name, as used for grouping in views.
@@ -470,8 +521,20 @@ public struct Resource: Identifiable, Equatable, Sendable {
     /// Cost rate tables A to E, each its pay rates in date order. Empty when
     /// the file has none.
     public var costRateTables: [[PayRate]] = []
-    /// When a work resource's cost falls due: `start`, `end` or `prorated`.
+    /// For a material resource in a plan built in code, whether a rate is
+    /// charged for each day the assignment uses its units (a variable
+    /// consumption rate) rather than once for the units it names (a fixed
+    /// amount). A file stores the consumed quantity in the assignment's work,
+    /// so a plan read from a file needs no switch.
+    public var materialRatePerDay: Bool = false
+    /// When a resource's cost falls due: `start`, `end` or `prorated`.
     public var accrueAt: String = "prorated"
+    /// The total cost of this resource's assignments, in currency units, as
+    /// `Project.recalculateCosts` sums it and Project shows it.
+    public var cost: Double = 0
+    public var actualCost: Double = 0
+    /// Project's Remaining Cost: cost less actual cost.
+    public var remainingCost: Double { cost - actualCost }
     public var guid: [UInt8] = []
     /// Text1...Text30, keyed by field number.
     public var text: [Int: String] = [:]
@@ -500,6 +563,12 @@ public struct Assignment: Equatable, Sendable {
     public var units: Double = 1.0
     /// Read from the file; the writer derives work from the task's duration.
     public var workHours: Double = 0
+    /// Overtime hours beyond the task's duration, if known; costed at the
+    /// overtime rate in force. Read from the file as Overtime Work; the writer
+    /// does not save a changed value yet.
+    public var overtimeWork: Double?
+    /// Resource levelling delay, in minutes; 0 by default.
+    public var levelingDelay: Double = 0
     public var start: Date?
     public var finish: Date?
     /// Which of the resource's cost rate tables applies: 0 for A to 4 for E.
@@ -507,6 +576,8 @@ public struct Assignment: Equatable, Sendable {
     /// As Project calculated them (read from the file), or MPPKit's.
     public var cost: Double = 0
     public var actualCost: Double = 0
+    /// Project's Remaining Cost: cost less actual cost.
+    public var remainingCost: Double { cost - actualCost }
     public var baselines: [Int: Baseline] = [:]
 
     public init(taskUID: Int, resourceUID: Int, units: Double = 1.0) {
@@ -567,6 +638,9 @@ public struct Project: Sendable, Equatable {
     public var outlineCodeDefinitions: [Int: OutlineCodeDefinition] = [:]
 
     public var statusDate: Date?
+    /// The plan's levelling window: Level From and Level To, if set.
+    public var levelFrom: Date?
+    public var levelTo: Date?
     /// Project's "Split in-progress tasks" (on by default): when a started
     /// task's predecessor moves later, the part still to do moves after it
     /// and the done part stays. Off, a started task stays where it is.

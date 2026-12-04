@@ -80,6 +80,173 @@ final class MSPDITests: XCTestCase {
         XCTAssertEqual(MSPDI.textNumber(188_744_016), 30)
     }
 
+    // MARK: Project options and levelling fields (#1140)
+
+    /// Every option away from its default, and every new field set on a task,
+    /// a resource and an assignment, in one plan written and read back.
+    private func fullPlan() -> Project {
+        var p = Project(title: "Options", start: MPPTime.date(2026, 3, 2, 8))
+        p.calendar = ProjectCalendar(name: "Standard")
+        p.honorsConstraintDates = false
+        p.splitsInProgressTasks = false
+        p.multipleCriticalPaths = true
+        p.criticalSlackDays = 3
+
+        var o = ProjectOptions()
+        o.schedulesFromStart = false
+        o.firstWeekday = 1
+        o.fiscalYearStartMonth = 4
+        o.fiscalYearNamedByStart = true
+        o.currencyPosition = .after
+        o.currencyDigits = 0
+        o.defaultTaskType = .fixedDuration
+        o.newTasksEffortDriven = true
+        o.newTasksEstimated = false
+        o.newTasksManual = false
+        o.durationUnit = .weeks
+        o.workUnit = .minutes
+        o.autolinksTasks = false
+        o.earnedValueMethod = .physicalPercentComplete
+        o.earnedValueBaseline = 2
+        o.calculatesActualCosts = false
+        o.spreadsActualCostToStatusDate = true
+        o.showsProjectSummaryTask = true
+        p.options = o
+
+        var t = ProjectTask(uid: 1, name: "Task 1")
+        t.durationDays = 5
+        t.active = false
+        t.earlyStart = MPPTime.date(2026, 3, 2, 8)
+        t.earlyFinish = MPPTime.date(2026, 3, 6, 17)
+        t.levelAssignments = false
+        t.levelingCanSplit = false
+        t.levelingDelay = 4320
+        t.levelingDelayUnits = "ed"
+        t.preleveledStart = MPPTime.date(2026, 2, 25, 8)
+        t.preleveledFinish = MPPTime.date(2026, 3, 3, 17)
+        p.tasks = [t]
+
+        var r = Resource(uid: 1, name: "Worker")
+        r.canLevel = false
+        r.bookingType = .proposed
+        p.resources = [r]
+
+        var a = Assignment(taskUID: 1, resourceUID: 1)
+        a.levelingDelay = 960
+        p.assignments = [a]
+        return p
+    }
+
+    func testOptionsAndFieldsRoundTrip() throws {
+        let p = fullPlan()
+        let data = MSPDI.data(p)
+        let back = try MSPDI.project(from: data)
+
+        // MSPDI has no project-summary-task setting: Project keeps it in the
+        // .mpp view, not in the XML.
+        var expected = p.options
+        expected.showsProjectSummaryTask = nil
+        XCTAssertEqual(back.options, expected)
+        XCTAssertFalse(back.honorsConstraintDates)
+        XCTAssertFalse(back.splitsInProgressTasks)
+        XCTAssertTrue(back.multipleCriticalPaths)
+        XCTAssertEqual(back.criticalSlackDays, 3)
+
+        let t = try XCTUnwrap(back.task(uid: 1))
+        XCTAssertFalse(t.active)
+        XCTAssertEqual(t.earlyStart, MPPTime.date(2026, 3, 2, 8))
+        XCTAssertEqual(t.earlyFinish, MPPTime.date(2026, 3, 6, 17))
+        XCTAssertFalse(t.levelAssignments)
+        XCTAssertFalse(t.levelingCanSplit)
+        XCTAssertEqual(t.levelingDelay, 4320)
+        XCTAssertEqual(t.levelingDelayUnits, "ed")
+        XCTAssertEqual(t.preleveledStart, MPPTime.date(2026, 2, 25, 8))
+        XCTAssertEqual(t.preleveledFinish, MPPTime.date(2026, 3, 3, 17))
+
+        let r = try XCTUnwrap(back.resource(uid: 1))
+        XCTAssertFalse(r.canLevel)
+        XCTAssertEqual(r.bookingType, .proposed)
+
+        let a = try XCTUnwrap(back.assignments.first { $0.taskUID == 1 && $0.resourceUID == 1 })
+        XCTAssertEqual(a.levelingDelay, 960)
+
+        // The encodings Project reads: FYStartDate is a month number,
+        // WorkFormat uses 1...5, HonorConstraints is inverted, the default
+        // earned value method is DefaultTaskEVMethod, and a levelling delay
+        // is a count in its format's unit.
+        let root = try XMLTree.parse(data)
+        XCTAssertEqual(root["FYStartDate"], "4")
+        XCTAssertEqual(root["WorkFormat"], "1")
+        XCTAssertEqual(root["HonorConstraints"], "1")
+        XCTAssertEqual(root["DefaultTaskEVMethod"], "1")
+        XCTAssertNil(root.child("EarnedValueMethod"))
+        XCTAssertNil(root.child("ShowProjectSummaryTask"))
+        XCTAssertEqual(root["NewTasksAreManual"], "0")
+        let task = try XCTUnwrap(root.child("Tasks")?.children("Task").first)
+        XCTAssertEqual(task["LevelingDelay"], "3")
+        XCTAssertEqual(task["LevelingDelayFormat"], "8")
+        let assignment = try XCTUnwrap(root.child("Assignments")?.children("Assignment").first)
+        XCTAssertEqual(assignment["LevelingDelay"], "2")
+        XCTAssertEqual(assignment["LevelingDelayFormat"], "7")
+    }
+
+    /// A plan with nothing set writes no new elements: `ScheduleFromStart` and
+    /// the scheduling options on the project, and the task, resource and
+    /// assignment fields with a schema default.
+    func testNothingSetWritesOnlyDefaults() throws {
+        var p = Project(title: "Blank", start: MPPTime.date(2026, 3, 2, 8))
+        p.calendar = ProjectCalendar(name: "Standard")
+        p.tasks = [ProjectTask(uid: 1, name: "Task 1")]
+        p.resources = [Resource(uid: 1, name: "Worker")]
+        p.assignments = [Assignment(taskUID: 1, resourceUID: 1)]
+
+        let root = try XMLTree.parse(MSPDI.data(p))
+        XCTAssertEqual(root["ScheduleFromStart"], "1")
+        XCTAssertEqual(root["HonorConstraints"], "0")
+        XCTAssertEqual(root["MultipleCriticalPaths"], "0")
+        XCTAssertEqual(root["CriticalSlackLimit"], "0")
+        XCTAssertEqual(root["SplitsInProgressTasks"], "1")
+        // Project writes this one even when it is false: absent means manual.
+        XCTAssertEqual(root["NewTasksAreManual"], "0")
+        for absent in ["WeekStartDay", "FYStartDate", "FiscalYearStart", "CurrencySymbolPosition",
+                       "CurrencyDigits", "DefaultTaskType", "NewTasksEffortDriven", "NewTasksEstimated",
+                       "DurationFormat", "WorkFormat", "Autolink", "EarnedValueMethod", "DefaultTaskEVMethod",
+                       "BaselineForEarnedValue", "ActualsInSync", "SpreadActualCost",
+                       "ShowProjectSummaryTask"] {
+            XCTAssertNil(root.child(absent), absent)
+        }
+
+        let task = try XCTUnwrap(root.child("Tasks")?.children("Task").first)
+        XCTAssertEqual(task["Active"], "1")
+        XCTAssertEqual(task["LevelAssignments"], "1")
+        XCTAssertEqual(task["LevelingCanSplit"], "1")
+        XCTAssertEqual(task["LevelingDelay"], "0")
+        XCTAssertEqual(task["LevelingDelayFormat"], "8")
+        XCTAssertNil(task["EarlyStart"])
+        XCTAssertNil(task["PreLeveledStart"])
+
+        let resource = try XCTUnwrap(root.child("Resources")?.children("Resource").first)
+        XCTAssertEqual(resource["CanLevel"], "1")
+        XCTAssertEqual(resource["BookingType"], "0")
+
+        let assignment = try XCTUnwrap(root.child("Assignments")?.children("Assignment").first)
+        XCTAssertEqual(assignment["LevelingDelay"], "0")
+        XCTAssertEqual(assignment["LevelingDelayFormat"], "7")
+    }
+
+    /// The full plan, written through the public API to a temporary folder for
+    /// the lab to open in Microsoft Project.
+    func testWritesFullPlanToXMLFile() throws {
+        let p = fullPlan()
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("mspdi-options.xml")
+        try MSPDI.data(p).write(to: url)
+        let back = try MSPDI.project(from: Data(contentsOf: url))
+        var expected = p.options
+        expected.showsProjectSummaryTask = nil
+        XCTAssertEqual(back.title, p.title)
+        XCTAssertEqual(back.options, expected)
+    }
+
     // MARK: Plain Swift instead of Foundation's formatters and XMLParser (WebAssembly build)
 
     /// Dates: the same text as DateFormatter wrote, and read back, from 1601 to 2400.

@@ -3,6 +3,104 @@
 Each release is also on [GitHub](https://github.com/Molch-ApS/MPPKit/releases),
 with every pull request in it. Releases before 0.6.0 are described only there.
 
+## 0.11.0
+
+### Added
+
+- Resource levelling, as Project's Level Resources does it (#28, roadmap #1146
+  phase 1): `Project.levelResources(options:)` resolves over-allocations in
+  ID Only, Standard or Priority Standard order, within available slack, over a
+  date range, for committed or proposed bookings, and leaves priority 1000 and
+  resources that cannot level alone. It writes the tasks' elapsed-day delays
+  and preleveled dates as Project does, and `Project.clearLeveling()` puts
+  every delay back to 0. Checked against the plans Project saved in
+  `Tests/Files/Levelling`; splitting an assignment whose units are above its
+  resource's Max Units is not created yet.
+- Custom field formulas, evaluated as Project evaluates them (roadmap #1146):
+  `Formula` parses and evaluates the formula language for a task or a
+  resource — field references and renamed fields, string, number and date
+  literals, every operator with Project's precedence, and the documented
+  functions, including `Format`, the date functions, and the working-time
+  `ProjDateAdd`, `ProjDateSub`, `ProjDateDiff`, `ProjDurConv` and
+  `ProjDurValue`. Durations are minutes, an empty date
+  shows "NA" and a failed expression gives "#ERROR". `Project.formulaValues`
+  evaluates a formula for every task with summary roll-ups (`FormulaSummary`:
+  Sum, Max, Min, Average and Count All, which counts every task under the
+  summary as Project does), and `FormulaIndicator` tests a value against
+  Project's graphical-indicator criteria, giving the first matching id.
+  Reading and writing a formula in the file comes later; tests in
+  `Tests/MPP14Tests/FormulaTests.swift` and the Project-saved plans in
+  `Tests/Files/Formulas`, checked by `FormulaLabTests`.
+- Resource levelling fields, read and written, checked against a plan
+  Project levelled (`Tests/Files/Leveling.mpp`):
+  - `ProjectTask.levelingDelay` (minutes) with `levelingDelayUnits` (`d` or
+    `ed`), `levelingCanSplit` and `levelAssignments` (both on by default), and
+    `preleveledStart` / `preleveledFinish`;
+  - `Assignment.levelingDelay` (minutes);
+  - `Resource.canLevel` (on by default) and `Resource.bookingType`
+    (committed by default, proposed);
+  - `Project.levelFrom` and `Project.levelTo`, the plan's levelling window.
+- Free slack (`Project.freeFloatMinutes`, `freeFloats` and `freeSlack`),
+  computed as Project computes it: how far a task can slip before delaying a
+  successor's early start, or, with no successor, the project finish.
+- A task's Active flag (`ProjectTask.active`), read and written. The
+  scheduler follows it as Project does: an inactive task keeps its dates but
+  passes its links on as if it took no time, and doesn't widen its summary or
+  hold the project's finish.
+- A task's early dates (`ProjectTask.earlyStart` and `earlyFinish`) are read
+  and written, so total and free slack are measured against the dates the
+  network gives rather than the dates a "no later than" constraint holds the
+  task at.
+- Microsoft Project XML (`MSPDI`) reads and writes the plan options and the
+  scheduling and levelling fields the `.mpp` reader and writer already do:
+  the `Project` scheduling options and every `ProjectOptions` value (a nil
+  value stays unwritten, and an absent element reads as nil), a task's
+  Active, early dates and levelling fields, a resource's can-level and
+  booking type, and an assignment's levelling delay (#1140).
+- Costs for every kind of resource, as Project calculates them: overtime work
+  at the overtime rate in force, a material resource's units consumed at its
+  rate plus cost per use (a variable rate each day, or a fixed amount once), a
+  cost resource's own amount, remaining cost on assignments, tasks and
+  resources, and a resource's total cost. `Assignment.overtimeWork` is read
+  from the file (a changed value is not written yet), and setters change a
+  resource's type, max units, table A rates, cost per use and accrual, and a
+  task's fixed cost and accrual (`CostCalculationTests`).
+- A task's two earned value inputs, read and written (#1128): its earned
+  value method (`ProjectTask.earnedValueMethod`, `nil` for the plan's
+  default) and its Physical % Complete (`ProjectTask.physicalPercentComplete`,
+  a whole percent, `nil` until set).
+- Earned value as Project calculates it (#1146): `EarnedValue` holds BCWS,
+  BCWP, ACWP, SV, CV, SV %, CV %, CPI, SPI, EAC, VAC, TCPI and BAC, and
+  `Project.earnedValue` gives them for a task (a summary rolled up from its
+  children), an assignment and the whole plan, at the status date and against
+  the plan's earned value baseline and each task's method.
+- Resource load as Project computes it: `Project.dailyLoad(of:)` and
+  `weeklyWork(of:)` (work in minutes, with the units carried at the busiest
+  moment), `loadSpans(of:)`, `peakUnits(of:)` and
+  `overAllocatedPeriods(of:)`. An assignment's work is spread over its working
+  days on its resource's calendar (and its task's calendar where it has one),
+  flat where the model has no contour. A resource is overallocated when a
+  day's work is more than Max Units allow in that day's working time (Day by
+  Day, as Project checks); `peakLoad`, `isOverAllocated`,
+  `overAllocatedTasks`, `allocationSummary` and `weeklyLoad` follow the same
+  figures.
+
+### Changed
+
+- The scheduler follows a task's levelling delay, as Project does: the task
+  starts that long after its links and constraints allow (elapsed delays
+  round the clock), and the tasks before it gain no float from it.
+
+### Fixed
+
+- The scheduler gives Project's dates and slack for a task held against its
+  links by a Start or Finish No Later Than (the overlap shows as negative slack
+  on both tasks), a Start No Earlier Than on a summary (it moves the summary's
+  children), and a manually scheduled summary (it keeps its own dates, which
+  are now read too). Each was checked against plans Project saved for it.
+- A fixed-units task keeps its work when its units change, so its duration
+  follows; an effort-driven task keeps its work when a resource is added.
+
 ## 0.10.0
 
 ### Added

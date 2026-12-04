@@ -162,6 +162,13 @@ public final class MPP14File {
             return (MPP.metaBit(meta: metas[i], meta2: meta2, idx) ?? 0) != 0
         }
 
+        /// A boolean whose field-map bit defaults to `fallback` when the file
+        /// has no entry for it: Project's "on by default" flags, which it
+        /// leaves set and clears only to turn the option off.
+        func flag(_ i: Int, _ id: UInt32, default fallback: Bool) -> Bool {
+            bitIndex[id] == nil ? fallback : flag(i, id)
+        }
+
         /// Whether task row `i` is manually scheduled: field 1408 where the
         /// field map has it, else the bit `MPP.taskModeMask` names.
         func manuallyScheduled(_ i: Int) -> Bool {
@@ -220,6 +227,12 @@ public final class MPP14File {
 
         var project = Project(title: props.text(MPP.PropsKey.title) ?? "Project", start: start)
         project.finish = props[MPP.PropsKey.projectFinishDate].flatMap {
+            MPP.decodeTimestamp($0, offset: 0)
+        }
+        project.levelFrom = props[MPP.PropsKey.levelFrom].flatMap {
+            MPP.decodeTimestamp($0, offset: 0)
+        }
+        project.levelTo = props[MPP.PropsKey.levelTo].flatMap {
             MPP.decodeTimestamp($0, offset: 0)
         }
         project.tasks = tasks
@@ -550,10 +563,32 @@ public final class MPP14File {
             task.percentComplete = Int(k.u16(i, MPP.TaskField.percentComplete) ?? 0)
             task.lateStart = k.timestamp(i, MPP.TaskField.lateStart)
             task.lateFinish = k.timestamp(i, MPP.TaskField.lateFinish)
+            task.earlyStart = k.timestamp(i, MPP.TaskField.earlyStart)
+            task.earlyFinish = k.timestamp(i, MPP.TaskField.earlyFinish)
             task.actualStart = k.timestamp(i, MPP.TaskField.actualStart)
             task.actualFinish = k.timestamp(i, MPP.TaskField.actualFinish)
             task.workHours = Self.hours(k.f64(i, MPP.TaskField.work))
             task.priority = Int(k.u16(i, MPP.TaskField.priority) ?? 500)
+            task.active = k.flag(i, MPP.TaskField.active, default: true)
+            task.levelingDelay = Double(k.u32(i, MPP.TaskField.levelingDelay) ?? 0) / 10
+            task.levelingDelayUnits = k.u16(i, MPP.TaskField.levelingDelayUnits)
+                .flatMap { MPP.unitCodes[$0] } ?? "ed"
+            task.levelingCanSplit = k.flag(i, MPP.TaskField.levelingCanSplit, default: true)
+            task.levelAssignments = k.flag(i, MPP.TaskField.levelAssignments, default: true)
+            if let raw = k.varBytes(Int(uid), MPP.TaskField.preleveledStart) {
+                task.preleveledStart = MPP.decodeTimestamp(raw, offset: 0)
+            }
+            if let raw = k.varBytes(Int(uid), MPP.TaskField.preleveledFinish) {
+                task.preleveledFinish = MPP.decodeTimestamp(raw, offset: 0)
+            }
+            if let raw = k.varBytes(Int(uid), MPP.TaskField.earnedValueMethod), raw.count >= 2 {
+                task.earnedValueMethod = BinaryReader(raw).u16(at: 0).flatMap {
+                    $0 == 0 ? .percentComplete : $0 == 1 ? .physicalPercentComplete : nil
+                }
+            }
+            if let raw = k.varBytes(Int(uid), MPP.TaskField.physicalPercentComplete), raw.count >= 2 {
+                task.physicalPercentComplete = Int(BinaryReader(raw).u16(at: 0) ?? 0)
+            }
             task.taskType = k.u16(i, MPP.TaskField.taskType)
                 .flatMap { MPP.taskTypes[$0] } ?? "fixed_units"
             task.effortDriven = k.flag(i, MPP.TaskField.effortDriven)
@@ -563,8 +598,9 @@ public final class MPP14File {
             task.actualCost = (k.f64(i, MPP.TaskField.actualCost) ?? 0) / 100
             task.manual = k.manuallyScheduled(i)
             // A manual task's Start/Finish fields hold what the scheduler would
-            // have computed; the dates Project shows are the manual pair.
-            if task.manual, !task.summary,
+            // have computed; the dates Project shows are the manual pair. A
+            // manual summary too: its own dates, not its children's span (#685).
+            if task.manual,
                let ms = k.timestamp(i, MPP.TaskField.manualStart),
                let mf = k.timestamp(i, MPP.TaskField.manualFinish) {
                 task.start = ms
@@ -619,8 +655,15 @@ public final class MPP14File {
             if let cal = k.i32(i, MPP.ResourceField.calendarUID), cal > 0 { r.calendarUID = Int(cal) }
             r.guid = k.bytes(i, MPP.ResourceField.guid, count: 16) ?? []
             if k.u16(i, MPP.ResourceField.typeFlags) == 8 { r.type = "material" }
+            r.canLevel = k.flag(i, MPP.ResourceField.canLevel, default: true)
+            if let raw = k.varBytes(Int(uid), MPP.ResourceField.bookingType), raw.count >= 2,
+               BinaryReader(raw).u16(at: 0) == 1 {
+                r.bookingType = .proposed
+            }
             r.costRateTables = Self.readCostRateTables(k, i: i, uid: Int(uid))
             r.accrueAt = MPP.accrual(k.u16(i, MPP.ResourceField.accrueAt))
+            r.cost = (k.f64(i, MPP.ResourceField.cost) ?? 0) / 100
+            r.actualCost = (k.f64(i, MPP.ResourceField.actualCost) ?? 0) / 100
             r.baselines = Self.readResourceBaselines(k, uid: Int(uid))
             readCustomFields(k, uid: Int(uid), resource: true,
                                   text: &r.text, numbers: &r.numbers,
@@ -673,6 +716,7 @@ public final class MPP14File {
             let units = k.f64(i, MPP.AssignmentField.units)
             a.units = ((units ?? MPP.percentScale) / MPP.percentScale * 10_000).rounded() / 10_000
             a.workHours = Self.hours(k.f64(i, MPP.AssignmentField.work))
+            a.levelingDelay = Double(k.u32(i, MPP.AssignmentField.levelingDelay) ?? 0) / 10
             a.start = k.timestamp(i, MPP.AssignmentField.start)
             a.finish = k.timestamp(i, MPP.AssignmentField.finish)
             a.costRateTable = min(4, Int(k.u16(i, MPP.AssignmentField.costRateTable) ?? 0))
@@ -680,6 +724,10 @@ public final class MPP14File {
             a.actualCost = (k.f64(i, MPP.AssignmentField.actualCost) ?? 0) / 100
             if let auid = k.u32(i, MPP.AssignmentField.uniqueID) {
                 a.uid = Int(auid)
+                if let raw = k.varBytes(Int(auid), MPP.AssignmentField.overtimeWork),
+                   let minutes = BinaryReader(raw).f64(at: 0)?.fromFile {
+                    a.overtimeWork = minutes / 60_000
+                }
                 a.baselines = Self.readAssignmentBaselines(k, uid: Int(auid))
             }
             out.append(a)

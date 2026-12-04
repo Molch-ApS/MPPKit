@@ -155,19 +155,53 @@ public enum Scheduler {
         }
         let leafOrder = order.filter { children[$0] == nil }
 
+        // A summary's Start/Finish No Earlier Than moves its children, as
+        // Project moves them: each leaf under it starts/finishes no earlier
+        // than the date (#685).
+        var summaryStartFloor: [Int: Date] = [:]
+        var summaryFinishFloor: [Int: Date] = [:]
+        for t in project.tasks where children[t.uid] != nil {
+            guard let d = t.constraintDate else { continue }
+            switch t.constraint {
+            case "SNET":
+                for leaf in leaves(under: t.uid) { summaryStartFloor[leaf] = max(summaryStartFloor[leaf] ?? .distantPast, d) }
+            case "FNET":
+                for leaf in leaves(under: t.uid) { summaryFinishFloor[leaf] = max(summaryFinishFloor[leaf] ?? .distantPast, d) }
+            default: break
+            }
+        }
+
         /// Forward pass. `notBefore` holds starts imposed from outside the pass:
         /// as-late-as-possible tasks placed at their late start.
+        /// The working minutes each task's levelling delay added to its
+        /// start: the backward pass takes them off again, so the delay gives
+        /// no float to the tasks before it (as in Project, #1140).
+        var delayAdded: [Int: Int] = [:]
         func forward(notBefore: [Int: Date]) throws {
             for uid in order {
                 var task = project.tasks[index[uid]!]
                 if let kids = children[uid] {
-                    let spans = kids.map { project.tasks[index[$0]!] }
+                    // A manually scheduled summary keeps its own dates over its
+                    // automatic children (#685).
+                    if task.manual, task.start != nil, task.finish != nil {
+                        task.summary = true
+                        task.earlyStart = task.start
+                        task.earlyFinish = task.finish
+                        project.tasks[index[uid]!] = task
+                        continue
+                    }
+                    // An inactive child doesn't widen its summary, unless all
+                    // of them are inactive (#685).
+                    let all = kids.map { project.tasks[index[$0]!] }
+                    let spans = all.contains(where: \.active) ? all.filter(\.active) : all
                     task.start = spans.compactMap(\.start).min()
                     task.finish = spans.compactMap(\.finish).max()
                     if let s = task.start, let f = task.finish {
                         task.durationDays = Double(projectTime.minutes(from: s, to: f)) / Double(project.minutesPerDay)
                     }
                     task.summary = true
+                    task.earlyStart = task.start
+                    task.earlyFinish = task.finish
                     project.tasks[index[uid]!] = task
                     continue
                 }
@@ -193,7 +227,10 @@ public enum Scheduler {
                 let lt = lagTime(for: task)
                 for rel in incoming[uid] ?? [] {
                     let pred = project.tasks[index[rel.predUID]!]
-                    guard let ps = pred.start, let pf = pred.finish else { continue }
+                    guard let ps = pred.start, var pf = pred.finish else { continue }
+                    // An inactive task passes its links on as if it took no
+                    // time: its successors follow its start (#685).
+                    if !pred.active { pf = ps }
                     switch rel.type {
                     case "SS": start = max(start, lagged(ps, rel, sign: 1, wt: lt))
                     case "FF": finishFloor = max(finishFloor ?? .distantPast, lagged(pf, rel, sign: 1, wt: lt))
@@ -207,7 +244,21 @@ public enum Scheduler {
                 case "FNET": if let d = task.constraintDate { finishFloor = max(finishFloor ?? .distantPast, d) }
                 default: break
                 }
+                if let f = summaryStartFloor[uid] { start = max(start, f) }
+                if let f = summaryFinishFloor[uid] { finishFloor = max(finishFloor ?? .distantPast, f) }
                 if let floor = notBefore[uid] { start = max(start, floor) }
+                // A levelling delay moves the start on from where the links and
+                // constraints put it: round the clock for elapsed units, else in
+                // working time (#1140). Thursday 08:00 and 3 elapsed days is
+                // Sunday, so Monday 08:00, as in Project.
+                delayAdded[uid] = nil
+                if task.levelingDelay > 0, task.actualStart == nil {
+                    let from = wt.nextWorkingMoment(start)
+                    start = task.levelingDelayUnits.hasPrefix("e")
+                        ? from.addingTimeInterval(task.levelingDelay * 60)
+                        : wt.advance(from, minutes: Int.clamped(task.levelingDelay))
+                    delayAdded[uid] = wt.minutes(from: from, to: wt.nextWorkingMoment(start))
+                }
                 // Work that has begun stays where it began — as in Project, an
                 // actual start pins the task even before any progress is entered.
                 let started = task.actualStart
@@ -249,6 +300,8 @@ public enum Scheduler {
                 // "No later than" wins over links when the project honours
                 // constraint dates (Project's default): the task is held at
                 // the date, and the late links show as negative slack.
+                task.earlyStart = start
+                task.earlyFinish = finish
                 if project.honorsConstraintDates, started == nil, let d = task.constraintDate {
                     if task.constraint == "SNLT", start > d {
                         start = d
@@ -278,8 +331,14 @@ public enum Scheduler {
         /// Backward pass: the latest each leaf can start and finish without
         /// delaying the project finish or breaking a constraint.
         func backward() throws {
-            guard let projectFinish = leafOrder.compactMap({ project.tasks[index[$0]!].finish }).max() else { return }
+            // A manual summary's dates can extend past its leaves, so the pass
+            // starts from the latest finish anywhere, not only among leaves.
+            // An inactive task doesn't hold the project's finish (#685).
+            guard let projectFinish = project.tasks.filter(\.active).compactMap(\.finish).max() else { return }
             var stopDate: [Int: Date] = [:]
+            /// For an inactive task: where its links bind it, as if it took no
+            /// time. Its predecessors see this, not its own late dates.
+            var passThrough: [Int: Date] = [:]
             /// Per link: the earliest late start (or stop date, for work under
             /// way) and late finish among the unfinished leaves it binds.
             var successorEnds: [Int: (start: Date?, finish: Date?)] = [:]
@@ -290,10 +349,17 @@ public enum Scheduler {
                     let s = project.tasks[index[succ]!]
                     // Finished work no longer waits for anything.
                     if s.percentComplete == 100 { continue }
+                    if !s.active {
+                        if let p = passThrough[succ] { start = min(start ?? p, p); finish = min(finish ?? p, p) }
+                        continue
+                    }
                     guard let sls = s.lateStart, let slf = s.lateFinish else { continue }
                     // A successor under way holds its predecessors only up to
                     // where its own work has reached (its stop date).
-                    let held = stopDate[succ] ?? sls
+                    var held = stopDate[succ] ?? sls
+                    if let d = delayAdded[succ], d > 0, stopDate[succ] == nil, let st = try? time(for: s) {
+                        held = st.retreat(held, minutes: d)
+                    }
                     start = min(start ?? held, held)
                     finish = min(finish ?? slf, slf)
                 }
@@ -328,6 +394,10 @@ public enum Scheduler {
                     default: lf = min(lf, lagged(sls, rel, sign: -1, wt: swt))
                     }
                 }
+                // An inactive task passes its links' bound on to the tasks
+                // before it, as if it took no time; its own late dates come
+                // from its links as usual (#685).
+                if !task.active { passThrough[uid] = min(lf, startCap ?? lf) }
                 // A deadline is a late finish the plan has promised: Project
                 // caps the late finish there, which is how a missed deadline
                 // shows as negative float.
@@ -372,7 +442,8 @@ public enum Scheduler {
             // started counts with its own dates, as in Project: a summary over
             // such work has the late dates of its own bar.
             for uid in order.reversed() where children[uid] != nil {
-                let kids = leaves(under: uid).map { project.tasks[index[$0]!] }
+                let leafTasks = leaves(under: uid).map { project.tasks[index[$0]!] }
+                let kids = leafTasks.contains(where: \.active) ? leafTasks.filter(\.active) : leafTasks
                 func asIs(_ t: ProjectTask) -> Bool { t.manual && t.actualStart == nil && t.percentComplete == 0 }
                 project.tasks[index[uid]!].lateStart = kids.compactMap { asIs($0) ? $0.start : $0.lateStart }.min()
                 project.tasks[index[uid]!].lateFinish = kids.compactMap { asIs($0) ? $0.finish : $0.lateFinish }.max()

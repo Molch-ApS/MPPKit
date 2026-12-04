@@ -171,11 +171,92 @@ extension Project {
         }
         assignments.removeAll { $0.taskUID == uid }
         assignments.append(contentsOf: keep)
-        // A fixed-work task keeps its work: new units change its duration.
-        if let i = tasks.firstIndex(where: { $0.uid == uid }), tasks[i].taskType == TaskType.fixedWork.rawValue,
-           tasks[i].workHours > 0 {
-            setWork(tasks[i].workHours, of: uid)
+        // A fixed-work or effort-driven task keeps its work: the new units
+        // change its duration. Otherwise the duration stays and the work
+        // follows (#685).
+        if let i = tasks.firstIndex(where: { $0.uid == uid }) {
+            if tasks[i].taskType == TaskType.fixedWork.rawValue || tasks[i].effortDriven {
+                setWork(workHours(of: uid), of: uid)
+            } else {
+                tasks[i].workHours = derivedWorkHours(of: uid)
+            }
         }
+    }
+
+    // MARK: Costs
+
+    /// Set a resource's kind: `work`, `material` or `cost`. The costs it is
+    /// part of are worked out again.
+    public mutating func setResourceType(_ type: String, resourceUID: Int) {
+        guard ["work", "material", "cost"].contains(type),
+              let i = resources.firstIndex(where: { $0.uid == resourceUID }) else { return }
+        resources[i].type = type
+        recalculateCosts()
+    }
+
+    /// Set a resource's Max Units (1.0 is 100%).
+    public mutating func setMaxUnits(_ units: Double, resourceUID: Int) {
+        guard let i = resources.firstIndex(where: { $0.uid == resourceUID }) else { return }
+        resources[i].maxUnits = max(0, units)
+        recalculateCosts()
+    }
+
+    /// Set the standard rate in cost rate table A, for the rate in force at
+    /// the project's start. A table with dated rates keeps them.
+    public mutating func setStandardRate(_ rate: Double, resourceUID: Int) {
+        updateRate(resourceUID: resourceUID) { $0.standardPerHour = rate }
+    }
+
+    /// Set the overtime rate in cost rate table A, for the rate in force at
+    /// the project's start.
+    public mutating func setOvertimeRate(_ rate: Double, resourceUID: Int) {
+        updateRate(resourceUID: resourceUID) { $0.overtimePerHour = rate }
+    }
+
+    /// Set the cost per use in cost rate table A, for the rate in force at
+    /// the project's start.
+    public mutating func setCostPerUse(_ amount: Double, resourceUID: Int) {
+        updateRate(resourceUID: resourceUID) { $0.costPerUse = amount }
+    }
+
+    /// Set when a resource's cost falls due: `start`, `end` or `prorated`.
+    public mutating func setAccrueAt(_ accrual: String, resourceUID: Int) {
+        guard ["start", "end", "prorated"].contains(accrual),
+              let i = resources.firstIndex(where: { $0.uid == resourceUID }) else { return }
+        resources[i].accrueAt = accrual
+        recalculateCosts()
+    }
+
+    /// Set a task's fixed cost, apart from its resources' work.
+    public mutating func setFixedCost(_ amount: Double, taskUID: Int) {
+        guard let i = tasks.firstIndex(where: { $0.uid == taskUID }) else { return }
+        tasks[i].fixedCost = amount
+        recalculateCosts()
+    }
+
+    /// Set when a task's fixed cost falls due: `start`, `end` or `prorated`.
+    public mutating func setFixedCostAccrual(_ accrual: String, taskUID: Int) {
+        guard ["start", "end", "prorated"].contains(accrual),
+              let i = tasks.firstIndex(where: { $0.uid == taskUID }) else { return }
+        tasks[i].fixedCostAccrual = accrual
+        recalculateCosts()
+    }
+
+    /// Change one field of the rate in force at the project's start in cost
+    /// rate table A, adding the table or the rate when the resource has none.
+    private mutating func updateRate(resourceUID: Int, _ change: (inout PayRate) -> Void) {
+        guard let i = resources.firstIndex(where: { $0.uid == resourceUID }) else { return }
+        var tables = resources[i].costRateTables
+        if tables.isEmpty { tables = [[PayRate(standardPerHour: 0)]] }
+        if tables[0].isEmpty { tables[0] = [PayRate(standardPerHour: 0)] }
+        if let n = tables[0].firstIndex(where: { ($0.until ?? .distantFuture) > start }) {
+            change(&tables[0][n])
+        } else {
+            tables[0].append(PayRate(standardPerHour: 0))
+            change(&tables[0][tables[0].count - 1])
+        }
+        resources[i].costRateTables = tables
+        recalculateCosts()
     }
 
     // MARK: Work, units and duration
@@ -214,13 +295,16 @@ extension Project {
         }
     }
 
-    /// Set one assignment's units. A fixed-work task keeps its work, so its
-    /// duration changes; other tasks keep their duration and their work
-    /// follows. 2 people on 48 hours of fixed work take 3 days, 3 people 2.
+    /// Set one assignment's units. A fixed-work or fixed-units task keeps its
+    /// work, so its duration changes (Project keeps the work when units
+    /// change); a fixed-duration task keeps its duration and its work follows.
+    /// 2 people on 48 hours of fixed work take 3 days, 3 people 2.
     public mutating func setUnits(_ units: Double, taskUID: Int, resourceUID: Int) {
         guard let a = assignments.firstIndex(where: { $0.taskUID == taskUID && $0.resourceUID == resourceUID }),
               let i = tasks.firstIndex(where: { $0.uid == taskUID }) else { return }
-        let work = tasks[i].taskType == TaskType.fixedWork.rawValue ? workHours(of: taskUID) : nil
+        let type = tasks[i].taskType
+        let work = (type == TaskType.fixedWork.rawValue || type == TaskType.fixedUnits.rawValue)
+            ? workHours(of: taskUID) : nil
         assignments[a].units = max(0, units)
         if let work { setWork(work, of: taskUID) } else { tasks[i].workHours = derivedWorkHours(of: taskUID) }
     }
@@ -304,6 +388,9 @@ extension Project {
     /// "critical" as the same statement rather than maintaining two flags.
     /// Total slack in working minutes (see `totalFloatMinutes`).
     public func totalSlack(uid: Int) -> Int? { totalFloatMinutes(uid: uid) }
+
+    /// Free slack in working minutes (see `freeFloatMinutes`).
+    public func freeSlack(uid: Int) -> Int? { freeFloatMinutes(uid: uid) }
 
     /// Which workstream (top-level phase) a task belongs to, as an index.
     ///

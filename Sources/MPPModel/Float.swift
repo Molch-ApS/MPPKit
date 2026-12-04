@@ -98,10 +98,16 @@ extension Project {
 
     /// Total float of `task` in working minutes; negative when it is late.
     /// Once a task has started, Project measures its float at the finish only.
+    ///
+    /// Measured against the task's early dates (`earlyStart`/`earlyFinish`)
+    /// rather than its scheduled ones, so a task held earlier than its links
+    /// by a "no later than" constraint shows the overlap as negative slack.
     public static func floatMinutes(_ task: ProjectTask, time: WorkingTime) -> Int? {
-        let finishFloat = task.finish.flatMap { f in task.lateFinish.map { time.signedMinutes(from: f, to: $0) } }
+        let finishFloat = (task.earlyFinish ?? task.finish).flatMap { f in
+            task.lateFinish.map { time.signedMinutes(from: f, to: $0) }
+        }
         if task.actualStart != nil, let finishFloat { return finishFloat }
-        guard let s = task.start, let ls = task.lateStart else { return finishFloat }
+        guard let s = task.earlyStart ?? task.start, let ls = task.lateStart else { return finishFloat }
         let startFloat = time.signedMinutes(from: s, to: ls)
         return finishFloat.map { min(startFloat, $0) } ?? startFloat
     }
@@ -118,6 +124,76 @@ extension Project {
         var out: [Int: Int] = [:]
         out.reserveCapacity(tasks.count)
         for t in tasks { if let m = Self.floatMinutes(t, time: time(t)) { out[t.uid] = m } }
+        return out
+    }
+
+    /// Free float of the task in working minutes.
+    public func freeFloatMinutes(uid: Int) -> Int? { freeFloats()[uid] }
+
+    /// Free float (Project's Free Slack) in working minutes for every task:
+    /// how far a task can slip before delaying a successor's early start, or —
+    /// with no successor — the project finish (its total float). A link on a
+    /// summary binds its leaves, as in the scheduler. Measured on the task's
+    /// own calendar, as total float is.
+    public func freeFloats() -> [Int: Int] {
+        var childrenOf: [Int: [Int]] = [:]
+        for t in tasks { childrenOf[t.parentUID, default: []].append(t.uid) }
+        func leaves(_ uid: Int) -> [Int] {
+            guard let kids = childrenOf[uid], !kids.isEmpty else { return [uid] }
+            return kids.flatMap(leaves)
+        }
+        var outgoing: [Int: [Int]] = [:]
+        for (i, rel) in relations.enumerated() {
+            for p in leaves(rel.predUID) { outgoing[p, default: []].append(i) }
+        }
+        let byUID = Dictionary(tasks.map { ($0.uid, $0) }, uniquingKeysWith: { a, _ in a })
+        let time = workingTimes()
+        let own = taskCalendarTimes()
+        let totals = totalFloats()
+        func earlyStart(_ t: ProjectTask) -> Date? { t.earlyStart ?? t.start }
+        func earlyFinish(_ t: ProjectTask) -> Date? { t.earlyFinish ?? t.finish }
+        /// `date` moved back by a link's lag, in the successor's own calendar —
+        /// or wall-clock for an elapsed lag; a percentage lag is that share of
+        /// the predecessor's duration.
+        func back(_ date: Date, _ rel: Relation) -> Date {
+            let minutes: Int
+            if rel.lagIsPercent {
+                let pred = byUID[rel.predUID]!
+                minutes = Int.clamped(rel.lagDays * Double(Int.clamped(pred.durationDays * Double(minutesPerDay))))
+            } else {
+                minutes = Int.clamped(rel.lagDays * Double(minutesPerDay))
+            }
+            if minutes == 0 { return date }
+            if rel.lagIsElapsed { return date.addingTimeInterval(-Double(minutes) * 60) }
+            return own(byUID[rel.succUID]?.calendar).retreat(date, minutes: minutes)
+        }
+        var out: [Int: Int] = [:]
+        out.reserveCapacity(tasks.count)
+        for t in tasks {
+            guard let s = earlyStart(t), let f = earlyFinish(t) else { continue }
+            let rels = (outgoing[t.uid] ?? []).map { relations[$0] }
+            guard !rels.isEmpty else { out[t.uid] = totals[t.uid] ?? 0; continue }
+            var gap: Int?
+            for rel in rels {
+                var refStart: Date?, refFinish: Date?
+                for succ in leaves(rel.succUID) {
+                    let sc = byUID[succ]!
+                    if let es = earlyStart(sc) { refStart = min(refStart ?? es, es) }
+                    if let ef = earlyFinish(sc) { refFinish = min(refFinish ?? ef, ef) }
+                }
+                let reference: Date?
+                switch rel.type {
+                case "SS", "FS": reference = refStart
+                default: reference = refFinish
+                }
+                guard let ref = reference else { continue }
+                let anchored = back(ref, rel)
+                let anchor: Date = (rel.type == "SS" || rel.type == "SF") ? s : f
+                let g = time(t).signedMinutes(from: anchor, to: anchored)
+                gap = min(gap ?? .max, g)
+            }
+            out[t.uid] = gap ?? (totals[t.uid] ?? 0)
+        }
         return out
     }
 

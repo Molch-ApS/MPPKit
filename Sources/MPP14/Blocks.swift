@@ -48,6 +48,10 @@ public enum MPP {
         public static let currencySymbol: UInt32 = 37_748_752
         /// `0xFFFFFFFF` means "no status date".
         public static let statusDate: UInt32 = 37_748_805
+        /// Level From: the start of the plan's levelling window; FFFFFFFF unset.
+        public static let levelFrom: UInt32 = 0x0240_003E
+        /// Level To: the end of the plan's levelling window; FFFFFFFF unset.
+        public static let levelTo: UInt32 = 0x0240_003F
         /// "Split in-progress tasks": `u16`, 1 on and 0 off.
         public static let splitInProgressTasks: UInt32 = 37_748_762
         public static let currencyCode: UInt32 = 37_753_787
@@ -190,12 +194,36 @@ public enum MPP {
         public static let deadline: UInt32 = 437
         public static let percentComplete: UInt32 = 32
         public static let percentWorkComplete: UInt32 = 33
+        /// Earned Value Method, var data `u16`: 0 = % Complete, 1 = Physical % Complete.
+        public static let earnedValueMethod: UInt32 = 1122
+        /// Physical % Complete, var data `u16`: a whole percent (40 = 0x0028).
+        public static let physicalPercentComplete: UInt32 = 1119
         public static let actualStart: UInt32 = 41
         public static let actualFinish: UInt32 = 42
         public static let actualWork: UInt32 = 2
         public static let stop: UInt32 = 100
         public static let resume: UInt32 = 99
         public static let priority: UInt32 = 25
+        /// Leveling Delay, in tenths of a minute; its unit word is 178.
+        public static let levelingDelay: UInt32 = 20
+        /// Leveling Delay's unit word: 7 days, 8 elapsed days (Project keeps 8).
+        public static let levelingDelayUnits: UInt32 = 178
+        /// Set while the task has a levelling delay. Project reads the delay
+        /// without it, but writes it whenever the delay is not zero.
+        public static let hasLevelingDelay: UInt32 = 378
+        /// "Leveling Can Split": on by default; the bit is cleared to turn it off.
+        /// Active (a meta bit, set when the task is active): the bit Project
+        /// reads. `activeCopy` is a second bit it writes with it and doesn't
+        /// read (#685).
+        public static let active: UInt32 = 1332
+        public static let activeCopy: UInt32 = 19
+        public static let levelingCanSplit: UInt32 = 252
+        /// "Level Assignments" (level individually): on by default.
+        public static let levelAssignments: UInt32 = 253
+        /// Preleveled Start: var data, a date, written by a levelling run.
+        public static let preleveledStart: UInt32 = 369
+        /// Preleveled Finish: var data, a date, written by a levelling run.
+        public static let preleveledFinish: UInt32 = 370
         public static let taskType: UInt32 = 128
         public static let effortDriven: UInt32 = 132
         /// Project keeps the task's start here (M365); 2010-era files keep the
@@ -240,6 +268,10 @@ public enum MPP {
         public static let costRateTables: [UInt32] = [61, 62, 63, 64, 65]
         /// u16: 8 on a material resource, 2 on a work or cost resource.
         public static let typeFlags: UInt32 = 70
+        /// "Can Level": on by default; the bit is cleared to turn it off.
+        public static let canLevel: UInt32 = 163
+        /// Booking Type, var data `u16`: 1 proposed; absent is committed.
+        public static let bookingType: UInt32 = 699
     }
 
     /// Assignment fields (`0x0F40` class).
@@ -257,6 +289,8 @@ public enum MPP {
         public static let stop: UInt32 = 264
         public static let units: UInt32 = 7
         public static let work: UInt32 = 8
+        /// Var data `f64`: overtime work in thousandths of a minute.
+        public static let overtimeWork: UInt32 = 9
         public static let actualWork: UInt32 = 10
         public static let regularWork: UInt32 = 11
         public static let remainingWork: UInt32 = 12
@@ -280,6 +314,14 @@ public enum MPP {
         /// tasks from them, so a stray "finished" opens such a task as 100%.
         public static let started: UInt32 = 41
         public static let finished: UInt32 = 42
+        /// Leveling Delay, in tenths of a minute; its unit word is 55 (7 days).
+        public static let levelingDelay: UInt32 = 145
+        /// Leveling Delay's unit word: 7 days.
+        public static let levelingDelayUnits: UInt32 = 55
+        /// A flag word: 0x00020000 is set while the assignment has a delay.
+        public static let levelingDelayFlags: UInt32 = 81
+        /// Set while the assignment has a levelling delay.
+        public static let hasLevelingDelay: UInt32 = 258
     }
 
     /// Field 1250: what drives a task's start, as Project records it. Fields
