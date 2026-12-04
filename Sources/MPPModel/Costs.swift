@@ -28,16 +28,20 @@ extension Project {
     /// (`was`) does not already describe, then every task's and summary's
     /// cost from them, and every resource's total. An assignment with no
     /// rate to work from (a cost resource, or work nobody pays for) keeps
-    /// what it has.
+    /// what it has. A resource's total is kept too where every assignment it
+    /// adds up is unchanged: Project writes the total it last worked out,
+    /// which can differ from the assignments' sum.
     public mutating func recalculateCosts(keepingFrom was: Project? = nil) {
         let time = workingTimes()
         let resources = Dictionary(uniqueKeysWithValues: self.resources.map { ($0.uid, $0) })
         let byUID = Dictionary(uniqueKeysWithValues: tasks.indices.map { (tasks[$0].uid, $0) })
+        var changedResources: Set<Int> = []
         for i in assignments.indices {
             let a = assignments[i]
             guard let ti = byUID[a.taskUID], let r = resources[a.resourceUID] else { continue }
             let t = tasks[ti]
             if let was, Self.sameCostInputs(a, t, r, in: was) { continue }
+            changedResources.insert(a.resourceUID)
             let table = a.costRateTable < r.costRateTables.count ? r.costRateTables[a.costRateTable] : []
             guard !table.isEmpty else { continue }
             let (cost, actual): (Double, Double)
@@ -73,16 +77,33 @@ extension Project {
                 actual[t.parentUID, default: 0] += done
             }
         }
-        // A resource's total is the sum of its assignments, as Project shows it.
+        // A resource's total is the sum of its assignments, as Project shows
+        // it, unless the file's own total is still the one that describes
+        // them: then it is kept as Project wrote it, like an assignment's
+        // cost. An assignment the plan no longer has changes its resource too.
+        if let was {
+            let present = Set(assignments.map { "\($0.taskUID)/\($0.resourceUID)" })
+            for a in was.assignments where !present.contains("\(a.taskUID)/\(a.resourceUID)") {
+                changedResources.insert(a.resourceUID)
+            }
+        }
         var resourceCost: [Int: Double] = [:], resourceActual: [Int: Double] = [:]
         for a in assignments {
             resourceCost[a.resourceUID, default: 0] += a.cost
             resourceActual[a.resourceUID, default: 0] += a.actualCost
         }
+        let wasResources = was.map {
+            Dictionary(uniqueKeysWithValues: $0.resources.map { ($0.uid, $0) })
+        } ?? [:]
         for i in self.resources.indices {
             let uid = self.resources[i].uid
-            self.resources[i].cost = resourceCost[uid] ?? 0
-            self.resources[i].actualCost = resourceActual[uid] ?? 0
+            if let old = wasResources[uid], !changedResources.contains(uid) {
+                self.resources[i].cost = old.cost
+                self.resources[i].actualCost = old.actualCost
+            } else {
+                self.resources[i].cost = resourceCost[uid] ?? 0
+                self.resources[i].actualCost = resourceActual[uid] ?? 0
+            }
         }
     }
 
