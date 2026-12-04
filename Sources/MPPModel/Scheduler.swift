@@ -157,6 +157,10 @@ public enum Scheduler {
 
         /// Forward pass. `notBefore` holds starts imposed from outside the pass:
         /// as-late-as-possible tasks placed at their late start.
+        /// The working minutes each task's levelling delay added to its
+        /// start: the backward pass takes them off again, so the delay gives
+        /// no float to the tasks before it (as in Project, #1140).
+        var delayAdded: [Int: Int] = [:]
         func forward(notBefore: [Int: Date]) throws {
             for uid in order {
                 var task = project.tasks[index[uid]!]
@@ -208,6 +212,18 @@ public enum Scheduler {
                 default: break
                 }
                 if let floor = notBefore[uid] { start = max(start, floor) }
+                // A levelling delay moves the start on from where the links and
+                // constraints put it: round the clock for elapsed units, else in
+                // working time (#1140). Thursday 08:00 and 3 elapsed days is
+                // Sunday, so Monday 08:00, as in Project.
+                delayAdded[uid] = nil
+                if task.levelingDelay > 0, task.actualStart == nil {
+                    let from = wt.nextWorkingMoment(start)
+                    start = task.levelingDelayUnits.hasPrefix("e")
+                        ? from.addingTimeInterval(task.levelingDelay * 60)
+                        : wt.advance(from, minutes: Int.clamped(task.levelingDelay))
+                    delayAdded[uid] = wt.minutes(from: from, to: wt.nextWorkingMoment(start))
+                }
                 // Work that has begun stays where it began — as in Project, an
                 // actual start pins the task even before any progress is entered.
                 let started = task.actualStart
@@ -293,7 +309,10 @@ public enum Scheduler {
                     guard let sls = s.lateStart, let slf = s.lateFinish else { continue }
                     // A successor under way holds its predecessors only up to
                     // where its own work has reached (its stop date).
-                    let held = stopDate[succ] ?? sls
+                    var held = stopDate[succ] ?? sls
+                    if let d = delayAdded[succ], d > 0, stopDate[succ] == nil, let st = try? time(for: s) {
+                        held = st.retreat(held, minutes: d)
+                    }
                     start = min(start ?? held, held)
                     finish = min(finish ?? slf, slf)
                 }

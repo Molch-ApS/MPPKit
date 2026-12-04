@@ -3,6 +3,26 @@
 Each release is also on [GitHub](https://github.com/Molch-ApS/MPPKit/releases),
 with every pull request in it. Releases before 0.6.0 are described only there.
 
+## Unreleased
+
+### Added
+
+- Resource levelling fields, read and written, checked against a plan
+  Project levelled (`Tests/Files/Leveling.mpp`):
+  - `ProjectTask.levelingDelay` (minutes) with `levelingDelayUnits` (`d` or
+    `ed`), `levelingCanSplit` and `levelAssignments` (both on by default), and
+    `preleveledStart` / `preleveledFinish`;
+  - `Assignment.levelingDelay` (minutes);
+  - `Resource.canLevel` (on by default) and `Resource.bookingType`
+    (committed by default, proposed);
+  - `Project.levelFrom` and `Project.levelTo`, the plan's levelling window.
+
+### Changed
+
+- The scheduler follows a task's levelling delay, as Project does: the task
+  starts that long after its links and constraints allow (elapsed delays
+  round the clock), and the tasks before it gain no float from it.
+
 ## 0.10.0
 
 ### Added

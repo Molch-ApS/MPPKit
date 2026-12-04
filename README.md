@@ -184,6 +184,15 @@ critical paths) on `Project`, and the rest in `ProjectOptions`. Project read
 back every option from plans MPPKit wrote; `ProjectOptionsTests` checks the
 bytes against a plan Project saved with all of them changed.
 
+Resource levelling's data is read and written, and the scheduler follows it:
+each task's levelling delay, can-split and level-individually flags,
+preleveled dates and priority; each assignment's delay; each resource's
+can-level flag and booking type (committed or proposed); and the plan's level
+from and to dates. Project read back every value from a plan MPPKit wrote;
+`LevelingFieldsTests` checks a plan Project levelled. The Resource Leveling
+dialog's own options are Project's settings, not the plan's, so a file has
+none. MPPKit doesn't level: that is a later step.
+
 Also: Microsoft Project XML (MSPDI) export and import (`MSPDI`), with the same
 fields, for tools and Project versions that do not read `.mpp`. Files from
 Project 2007 and earlier are recognised and refused with a clear message

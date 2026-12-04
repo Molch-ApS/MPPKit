@@ -214,6 +214,13 @@ public enum RelationType: String, CaseIterable, Sendable {
     case startToStart = "SS"
 }
 
+/// How a resource is booked: Project's Booking Type. A file without the
+/// value means committed.
+public enum BookingType: String, CaseIterable, Codable, Sendable {
+    case committed
+    case proposed
+}
+
 /// One rate of a resource's cost rate table, in force until `until` (the
 /// last has none): standard and overtime pay per hour of work, and a cost
 /// for each use.
@@ -290,6 +297,25 @@ public struct ProjectTask: Identifiable, Equatable, Sendable {
     public var workHours: Double = 0
     /// 0...1000, where 500 is normal.
     public var priority: Int = 500
+    /// Resource levelling delay, in minutes; 0 by default. `levelingDelayUnits`
+    /// says whether the minutes count wall-clock time ("ed", elapsed days) or
+    /// working time ("d").
+    public var levelingDelay: Double = 0
+    /// The units the levelling delay is shown and counted in: "d" (days) or
+    /// "ed" (elapsed days).
+    public var levelingDelayUnits: String = "ed"
+    /// "Leveling Can Split": levelling may split the task. On by default.
+    public var levelingCanSplit: Bool = true
+    /// "Level Assignments": level the task's assignments individually. On by
+    /// default.
+    public var levelAssignments: Bool = true
+    /// The start the task had before a levelling run moved it, if the file says.
+    /// Project writes these as it saves (after a levelling run, the dates
+    /// before it; otherwise the task's own) and doesn't read them back, so
+    /// they are kept as read, for other programs.
+    public var preleveledStart: Date?
+    /// The finish the task had before a levelling run moved it, if the file says.
+    public var preleveledFinish: Date?
     /// `fixed_units`, `fixed_duration` or `fixed_work`.
     public var taskType: String = "fixed_units"
     public var effortDriven: Bool = false
@@ -461,6 +487,10 @@ public struct Resource: Identifiable, Equatable, Sendable {
     /// `work` or `material` (read from the file; a cost resource reads as
     /// `work` without rates). Only `work` is written.
     public var type: String = "work"
+    /// Whether levelling may delay this resource's assignments. On by default.
+    public var canLevel: Bool = true
+    /// Committed (the default) or proposed.
+    public var bookingType: BookingType = .committed
     /// Custom WBS-style code for the resource.
     public var code: String = ""
     /// Group name, as used for grouping in views.
@@ -500,6 +530,8 @@ public struct Assignment: Equatable, Sendable {
     public var units: Double = 1.0
     /// Read from the file; the writer derives work from the task's duration.
     public var workHours: Double = 0
+    /// Resource levelling delay, in minutes; 0 by default.
+    public var levelingDelay: Double = 0
     public var start: Date?
     public var finish: Date?
     /// Which of the resource's cost rate tables applies: 0 for A to 4 for E.
@@ -567,6 +599,9 @@ public struct Project: Sendable, Equatable {
     public var outlineCodeDefinitions: [Int: OutlineCodeDefinition] = [:]
 
     public var statusDate: Date?
+    /// The plan's levelling window: Level From and Level To, if set.
+    public var levelFrom: Date?
+    public var levelTo: Date?
     /// Project's "Split in-progress tasks" (on by default): when a started
     /// task's predecessor moves later, the part still to do moves after it
     /// and the done part stays. Off, a started task stays where it is.

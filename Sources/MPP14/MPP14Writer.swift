@@ -673,6 +673,18 @@ private final class Session {
             e.u16(F.taskType, W.taskTypeCodes[task?.taskType ?? "fixed_units"] ?? 0)
             e.bit(F.effortDriven, task?.effortDriven ?? false)
 
+            // Resource levelling: the delay in tenths of a minute, its unit
+            // word, the "has a delay" bit, and the two levelling options (#1140).
+            let delayMinutes = task?.levelingDelay ?? 0
+            let delayTenths = Int.clamped(delayMinutes * 10)
+            e.u32(F.levelingDelay, UInt32(clamping: delayTenths))
+            if delayTenths != 0 {
+                e.u16(F.levelingDelayUnits, MPP.unitLabels[task?.levelingDelayUnits ?? "ed"] ?? 8)
+            }
+            e.bit(F.hasLevelingDelay, delayTenths != 0)
+            e.bit(F.levelingCanSplit, task?.levelingCanSplit ?? true)
+            e.bit(F.levelAssignments, task?.levelAssignments ?? true)
+
             let actualTenths = Int.clamped(Double(tenths) * Double(percent) / 100)
             e.u16(F.percentComplete, UInt16(percent))
             let workPercent = workPercent ?? percent
@@ -733,10 +745,21 @@ private final class Session {
                 driver = D.projectStart
                 (mark387, mark1255) = (start, start)
             }
+            // A levelled task keeps in 387 the start it would have had without
+            // the delay — the date its links give it (#1140).
+            if delayTenths != 0, !isSummary, let task {
+                mark387 = task.levelingDelayUnits.hasPrefix("e")
+                    ? start.addingTimeInterval(-delayMinutes * 60)
+                    : timeOfTask(task).retreat(start, minutes: Int.clamped(delayMinutes))
+            }
             if e.has(F.summaryProgressPrior) {
                 e.ts(F.summaryProgress, mark387)
                 e.ts(F.summaryProgressPrior, mark1255)
                 e.i32(F.scheduleDriver, driver.rawValue)
+            } else if delayTenths != 0, !isSummary {
+                // 2010-era files have 387 alone; a levelled task keeps the
+                // start it had before the delay there.
+                e.ts(F.summaryProgress, mark387)
             } else {
                 // 2010-era files have 387 alone, holding the earlier moment.
                 e.ts(F.summaryProgress, isSummary ? nil
@@ -765,6 +788,8 @@ private final class Session {
                     extra.append((F.notes, rtf ?? MPP14Writer.encodeRTFNotes(task.notes)))
                 }
                 if let wbs = task.wbs { extra.append((F.wbs, MPP.encodeUnicode(wbs))) }
+                if let d = task.preleveledStart { extra.append((F.preleveledStart, MPP.encodeTimestamp(d))) }
+                if let d = task.preleveledFinish { extra.append((F.preleveledFinish, MPP.encodeTimestamp(d))) }
                 for (n, v) in task.text.sorted(by: { $0.key < $1.key }) {
                     extra.append((MPP.CustomField.text[n - 1], MPP.encodeUnicode(v)))
                 }
@@ -950,7 +975,7 @@ private final class Session {
         rscDataFields.formUnion(MPP.ResourceCustomField.number)
         rscDataFields.formUnion(MPP.ResourceCustomField.date)
         rscDataFields.formUnion(MPP.ResourceCustomField.flag)
-        rscDataFields.formUnion([RF.name, RF.initials, RF.emailAddress])
+        rscDataFields.formUnion([RF.name, RF.initials, RF.emailAddress, RF.bookingType])
         let rscProtoVars = rsc.vars(of: 0).filter { !rscDataFields.contains($0.field) }
         if !project.resources.isEmpty && rscProtoRow == nil {
             throw MPPError.template("no uid-0 resource record to clone")
@@ -962,7 +987,7 @@ private final class Session {
         rscOwned.formUnion(MPP14File.resourceBaselineCost)
         rscOwned.formUnion(W.Rsc.baselineBudget.flatMap { [$0.work, $0.cost] })
         rscOwned.formUnion(W.Rsc.baselineTimephased)
-        rscOwned.formUnion([RF.name, RF.initials, RF.emailAddress])
+        rscOwned.formUnion([RF.name, RF.initials, RF.emailAddress, RF.bookingType])
         rscOwned.formUnion(RF.costRateTables)
         rscOwned.formUnion(MPP.ResourceCustomField.text + MPP.ResourceCustomField.number
                            + MPP.ResourceCustomField.date + MPP.ResourceCustomField.flag)
@@ -1009,6 +1034,7 @@ private final class Session {
                     && rates[0].costPerUse == 0
                 if n == 0 || !isDefault { extra.append((RF.costRateTables[n], MPP.encodePayRates(rates))) }
             }
+            if res.bookingType == .proposed { extra.append((RF.bookingType, le(UInt16(1)))) }
             let own = project.resourceCalendars.first { $0.resourceUID == res.uid && $0.uid == res.calendarUID }
             let calUID = calendars.addResourceCalendar(resourceUID: res.uid, guid: res.guid, base: own?.baseCalendarUID,
                                                        calendar: own)
@@ -1035,6 +1061,7 @@ private final class Session {
             e.put(RF.guid, res.guid)
             e.put(RF.calendarGUID, res.guid)
             for f in [RF.uniqueID, RF.id, RF.name, RF.maxUnits] { e.bit(f, true) }
+            e.bit(RF.canLevel, res.canLevel)
             if ownRsc[res.uid] != nil, let was = source?.resource(uid: res.uid) {
                 let mine = Dictionary(rsc.vars(of: res.uid).map { ($0.field, $0.payload) }, uniquingKeysWith: { a, _ in a })
                 // A value-list entry keeps its link to the list, as on tasks.
@@ -1101,6 +1128,12 @@ private final class Session {
         props.values[MPP.PropsKey.projectStartDate] = MPP.encodeTimestamp(project.start)
         if props.values[MPP.PropsKey.projectFinishDate] != nil {
             props.values[MPP.PropsKey.projectFinishDate] = MPP.encodeTimestamp(pFinish)
+        }
+        if props.values[MPP.PropsKey.levelFrom] != nil {
+            props.values[MPP.PropsKey.levelFrom] = MPP.encodeTimestamp(project.levelFrom)
+        }
+        if props.values[MPP.PropsKey.levelTo] != nil {
+            props.values[MPP.PropsKey.levelTo] = MPP.encodeTimestamp(project.levelTo)
         }
         if props.values[MPP.PropsKey.statusDate] != nil {
             props.values[MPP.PropsKey.statusDate] = MPP.encodeTimestamp(project.statusDate)
@@ -1211,6 +1244,7 @@ private final class Session {
             guard MPP.unitLabels[t.durationUnits] != nil else { throw fail("task \(t.uid): unknown duration units \(t.durationUnits)") }
             guard (0...100).contains(t.percentComplete) else { throw fail("task \(t.uid): percent complete out of range") }
             guard (0...1000).contains(t.priority) else { throw fail("task \(t.uid): priority out of range") }
+            guard t.levelingDelay >= 0 else { throw fail("task \(t.uid): leveling delay out of range") }
             for (label, keys, limit) in [("Text", Array(t.text.keys), 30), ("Number", Array(t.numbers.keys), 20),
                                          ("Date", Array(t.dateFields.keys), 10), ("Flag", Array(t.flags.keys), 20)] {
                 if let bad = keys.first(where: { !(1...limit).contains($0) }) {
@@ -1279,6 +1313,7 @@ private final class Session {
         for a in project.assignments {
             guard seen.contains(a.taskUID) else { throw fail("assignment references unknown task \(a.taskUID)") }
             guard rscSeen.contains(a.resourceUID) else { throw fail("assignment references unknown resource \(a.resourceUID)") }
+            guard a.levelingDelay >= 0 else { throw fail("assignment to task \(a.taskUID): leveling delay out of range") }
         }
     }
 
@@ -1352,6 +1387,7 @@ private final class Session {
         let F = MPP.TaskField.self
         var data = Set<UInt32>([F.notes, F.wbs])
         data.formUnion(MPP.CustomField.text + MPP.CustomField.number + MPP.CustomField.date + MPP.CustomField.flag)
+        data.formUnion([F.preleveledStart, F.preleveledFinish])
         data.formUnion(MPP14File.taskBaselineStart + MPP14File.taskBaselineFinish + MPP14File.taskBaselineDuration
                        + MPP14File.taskBaselineUnits + MPP14File.taskBaselineWork + MPP14File.taskBaselineCost)
         data.formUnion(W.TaskIDs.baselineTimephased)
@@ -1499,11 +1535,11 @@ private final class Session {
         // Project keeps an assignment row for every leaf task, with a
         // placeholder resource where nobody is assigned.
         var specs: [(task: Int, resource: Int32, units: Double, baselines: [Int: Baseline]?,
-                     cost: Double, actualCost: Double, table: Int)] =
+                     cost: Double, actualCost: Double, table: Int, levelingDelay: Double)] =
             project.assignments.map { ($0.taskUID, Int32($0.resourceUID), $0.units, $0.baselines,
-                                       $0.cost, $0.actualCost, $0.costRateTable) }
+                                       $0.cost, $0.actualCost, $0.costRateTable, $0.levelingDelay) }
         specs += project.tasks.filter { !assigned.contains($0.uid) && (children[$0.uid] ?? []).isEmpty }
-            .map { ($0.uid, W.nullResourceUID, 1.0, nil, 0, 0, 0) }
+            .map { ($0.uid, W.nullResourceUID, 1.0, nil, 0, 0, 0, 0) }
 
         var rows: [Row] = []
         var vars: [(uid: Int, field: UInt32, payload: [UInt8])] = []
@@ -1557,6 +1593,20 @@ private final class Session {
             e.f64(A.actualCost, spec.actualCost * 100)
             e.f64(A.remainingCost, (spec.cost - spec.actualCost) * 100)
             e.u16(A.costRateTable, UInt16(spec.table))
+            // Resource levelling delay, in tenths of a minute: the value, its
+            // unit word (always days), and the flag-word bit and boolean (#1140).
+            let delayTenths = Int.clamped(spec.levelingDelay * 10)
+            e.u32(A.levelingDelay, UInt32(clamping: delayTenths))
+            if delayTenths != 0 { e.u16(A.levelingDelayUnits, 7) }
+            if let it = assnMap.fm[A.levelingDelayFlags] {
+                let src = it.block == 0 ? e.row.rec : e.row.rec2
+                if var flags = BinaryReader(src).u32(at: it.offset) {
+                    flags &= ~UInt32(0x0002_0000)
+                    if delayTenths != 0 { flags |= 0x0002_0000 }
+                    e.u32(A.levelingDelayFlags, flags)
+                }
+            }
+            e.bit(A.hasLevelingDelay, delayTenths != 0)
             if !keepsWork {
                 e.f64(A.actualWork, 0)
                 e.u16(A.percentWorkComplete, 0)
