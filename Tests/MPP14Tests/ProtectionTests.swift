@@ -14,15 +14,20 @@ import Foundation
 import MPPCFB
 import MPPModel
 
-/// Password protection. `Samples/Protected-Plan.mpp` was saved by Project for
+/// Password protection. `Tests/Files/Protected-Plan.mpp` was saved by Project for
 /// Microsoft 365 with the protection password `pass` and the write reservation
 /// password `write`: three tasks (Design, Build, Test) and one resource, Ana.
 final class ProtectionTests: XCTestCase {
     private static let root = URL(fileURLWithPath: #filePath)
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
 
+    /// A sample, or a test file (`Tests/Files`): one an outside reader can't
+    /// open, so it stays out of `Samples`, which CI checks against one.
     private func sample(_ name: String) throws -> [UInt8] {
-        [UInt8](try Data(contentsOf: Self.root.appendingPathComponent("Samples/\(name).mpp")))
+        let sample = Self.root.appendingPathComponent("Samples/\(name).mpp")
+        let url = FileManager.default.fileExists(atPath: sample.path) ? sample
+            : Self.root.appendingPathComponent("Tests/Files/\(name).mpp")
+        return [UInt8](try Data(contentsOf: url))
     }
 
     private func hex(_ s: String) -> [UInt8] {

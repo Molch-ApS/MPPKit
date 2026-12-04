@@ -22,7 +22,7 @@ with every pull request in it. Releases before 0.6.0 are described only there.
   password instead of failing on its encrypted streams.
 - `mppdump protection`, `unlock` and `protect`.
 - `OLEPropertySet.updatingInt32`.
-- `Samples/Protected-Plan.mpp`: a small plan Project for Microsoft 365 saved
+- `Tests/Files/Protected-Plan.mpp`: a small plan Project for Microsoft 365 saved
   with the protection password `pass` and the write reservation password
   `write`.
 
