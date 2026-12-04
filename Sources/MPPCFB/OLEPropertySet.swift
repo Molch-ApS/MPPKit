@@ -222,6 +222,22 @@ public enum OLEPropertySet {
         return build(bytes, sections)
     }
 
+    /// Set a `VT_I4` property in one section, keeping every other property
+    /// byte-for-byte; `nil` removes it.
+    public static func updatingInt32(_ bytes: [UInt8], _ pid: UInt32, _ value: Int32?,
+                                     section target: Int = 0) -> [UInt8] {
+        guard var sections = rawSections(bytes), target < sections.count else { return bytes }
+        if let value {
+            var w = BinaryWriter()
+            w.u32(VT.i4)
+            w.u32(UInt32(bitPattern: value))
+            sections[target].set(pid, w.bytes)
+        } else {
+            sections[target].remove(pid)
+        }
+        return build(bytes, sections)
+    }
+
     // MARK: - User-defined properties
 
     /// The FMTID of the user-defined section of `DocumentSummaryInformation`,

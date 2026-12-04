@@ -75,7 +75,7 @@ Swift Package Manager:
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/Molch-ApS/MPPKit.git", from: "0.8.2"),
+    .package(url: "https://github.com/Molch-ApS/MPPKit.git", from: "0.9.0"),
 ],
 targets: [
     .target(name: "MyApp", dependencies: ["MPPKit"]),
@@ -165,6 +165,17 @@ timephased work is kept until its dates, work or progress change; then its
 work is laid out again around the same gaps (a task with progress is written
 in one piece). `KeepTests` and `SplitTaskTests` check this on files Project
 saved.
+
+Password protection (`MPP14Protection`), read and written as Project does it
+in Save Options: the protection password (the plan's streams encrypted with
+AES-256, from a SHA-512 key, as in [MS-OFFCRYPTO]'s agile encryption), the
+write reservation password (checked and set) and read-only recommended. A
+protected file is unlocked with its password before it is read, and protected
+again after the writer builds it; `MPP14File` refuses a locked one with
+`MPPError.passwordProtected`. Passwords are never kept. The crypto is plain
+Swift (`Crypto.swift`), so it also runs where no system library does, such as
+WebAssembly. `ProtectionTests` checks it against a plan Project protected, and
+Project opens the files MPPKit protects with the same passwords.
 
 Also: Microsoft Project XML (MSPDI) export and import (`MSPDI`), with the same
 fields, for tools and Project versions that do not read `.mpp`. Files from

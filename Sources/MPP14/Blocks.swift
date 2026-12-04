@@ -965,6 +965,10 @@ public enum MPPError: Error, CustomStringConvertible {
     case invalidProject(String)
     /// The template lacks a record the writer clones.
     case template(String)
+    /// The file has a protection password: unlock it first (`MPP14Protection.unlock`).
+    case passwordProtected
+    /// The protection password given does not open the file.
+    case wrongPassword
 
     public var description: String {
         switch self {
@@ -974,6 +978,8 @@ public enum MPPError: Error, CustomStringConvertible {
         case .malformed(let detail): return "malformed MPP data: \(detail)"
         case .unsupported(let detail): return "unsupported: \(detail)"
         case .olderFormat(let version): return "saved by \(version), an older format than Project 2010"
+        case .passwordProtected: return "protected with a password"
+        case .wrongPassword: return "the password is not right"
         }
     }
 }

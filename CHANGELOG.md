@@ -3,6 +3,29 @@
 Each release is also on [GitHub](https://github.com/Molch-ApS/MPPKit/releases),
 with every pull request in it. Releases before 0.6.0 are described only there.
 
+## 0.9.0
+
+### Added
+
+- Password-protected plans (`MPP14Protection`), as Project's Save Options set
+  them:
+  - `state(of:)`: which of the protection password, the write reservation
+    password and read-only recommended a file has, without a password;
+  - `unlock(_:password:)`: the plain file, for `MPP14File` and as the writer's
+    template. A wrong password throws `MPPError.wrongPassword`;
+  - `checkWriteReservation(_:password:)`: whether a password is the write
+    reservation password;
+  - `protect(_:_:)`: puts any of the three on a plain file, replacing what it
+    had. The write reservation can be kept, set or removed. Passwords are up
+    to 31 characters, Project's own limit.
+- `MPPError.passwordProtected`: `MPP14File` refuses a file with a protection
+  password instead of failing on its encrypted streams.
+- `mppdump protection`, `unlock` and `protect`.
+- `OLEPropertySet.updatingInt32`.
+- `Tests/Files/Protected-Plan.mpp`: a small plan Project for Microsoft 365 saved
+  with the protection password `pass` and the write reservation password
+  `write`.
+
 ## 0.8.2
 
 ### Added
