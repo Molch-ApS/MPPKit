@@ -1202,8 +1202,14 @@ private enum FormulaSupport {
     // MARK: Dates
 
     static func components(_ date: Date) -> DateComponents {
-        utc.dateComponents([.year, .month, .day, .hour, .minute, .second, .weekday, .weekOfYear,
-                            .dayOfYear], from: date)
+        utc.dateComponents([.year, .month, .day, .hour, .minute, .second, .weekday, .weekOfYear], from: date)
+    }
+
+    /// The day of the year, 1 to 366 (Calendar's own needs macOS 15).
+    static func dayOfYear(_ date: Date) -> Int {
+        let year = utc.component(.year, from: date)
+        guard let first = utc.date(from: DateComponents(year: year, month: 1, day: 1)) else { return 0 }
+        return (utc.dateComponents([.day], from: first, to: utc.startOfDay(for: date)).day ?? 0) + 1
     }
 
     /// OLE automation's day number: days since 1899-12-30.
@@ -1358,7 +1364,7 @@ private enum FormulaSupport {
         let c = components(date)
         switch interval {
         case "yyyy", "yy": return Double(c.year ?? 0)
-        case "y": return Double(c.dayOfYear ?? 0)
+        case "y": return Double(dayOfYear(date))
         case "q": return Double(((c.month ?? 1) - 1) / 3 + 1)
         case "m", "mm": return Double(c.month ?? 0)
         case "d", "dd": return Double(c.day ?? 0)
