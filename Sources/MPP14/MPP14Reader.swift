@@ -581,6 +581,14 @@ public final class MPP14File {
             if let raw = k.varBytes(Int(uid), MPP.TaskField.preleveledFinish) {
                 task.preleveledFinish = MPP.decodeTimestamp(raw, offset: 0)
             }
+            if let raw = k.varBytes(Int(uid), MPP.TaskField.earnedValueMethod), raw.count >= 2 {
+                task.earnedValueMethod = BinaryReader(raw).u16(at: 0).flatMap {
+                    $0 == 0 ? .percentComplete : $0 == 1 ? .physicalPercentComplete : nil
+                }
+            }
+            if let raw = k.varBytes(Int(uid), MPP.TaskField.physicalPercentComplete), raw.count >= 2 {
+                task.physicalPercentComplete = Int(BinaryReader(raw).u16(at: 0) ?? 0)
+            }
             task.taskType = k.u16(i, MPP.TaskField.taskType)
                 .flatMap { MPP.taskTypes[$0] } ?? "fixed_units"
             task.effortDriven = k.flag(i, MPP.TaskField.effortDriven)

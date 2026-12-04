@@ -83,7 +83,7 @@ public struct ProjectOptions: Equatable, Sendable {
         case minutes, hours, days, weeks, months
     }
 
-    public enum EarnedValueMethod: String, CaseIterable, Sendable {
+    public enum EarnedValueMethod: String, CaseIterable, Codable, Sendable {
         /// From % Complete.
         case percentComplete
         /// From Physical % Complete.

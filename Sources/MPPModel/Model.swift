@@ -286,6 +286,14 @@ public struct ProjectTask: Identifiable, Equatable, Sendable {
     public var constraintDate: Date?
     public var deadline: Date?
     public var percentComplete: Int = 0
+    /// The task's earned value method: `percentComplete` (% Complete) or
+    /// `physicalPercentComplete` (Physical % Complete); `nil` means the plan's
+    /// default (`ProjectOptions.earnedValueMethod`). A task set back to
+    /// % Complete keeps an explicit `percentComplete`, not `nil`.
+    public var earnedValueMethod: ProjectOptions.EarnedValueMethod?
+    /// Physical % Complete, a whole percent, once the task has one set; `nil`
+    /// means the file has no value for it.
+    public var physicalPercentComplete: Int?
     public var actualStart: Date?
     public var actualFinish: Date?
     /// The latest dates the task can have without delaying the project, from

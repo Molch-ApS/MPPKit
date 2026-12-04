@@ -27,6 +27,10 @@ with every pull request in it. Releases before 0.6.0 are described only there.
   and written, so total and free slack are measured against the dates the
   network gives rather than the dates a "no later than" constraint holds the
   task at.
+- A task's two earned value inputs, read and written (#1128): its earned
+  value method (`ProjectTask.earnedValueMethod`, `nil` for the plan's
+  default) and its Physical % Complete (`ProjectTask.physicalPercentComplete`,
+  a whole percent, `nil` until set).
 
 ### Changed
 

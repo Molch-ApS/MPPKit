@@ -795,6 +795,12 @@ private final class Session {
                 if let wbs = task.wbs { extra.append((F.wbs, MPP.encodeUnicode(wbs))) }
                 if let d = task.preleveledStart { extra.append((F.preleveledStart, MPP.encodeTimestamp(d))) }
                 if let d = task.preleveledFinish { extra.append((F.preleveledFinish, MPP.encodeTimestamp(d))) }
+                if let m = task.earnedValueMethod {
+                    extra.append((F.earnedValueMethod, le(m == .percentComplete ? UInt16(0) : UInt16(1))))
+                }
+                if let p = task.physicalPercentComplete {
+                    extra.append((F.physicalPercentComplete, le(UInt16(clamping: p))))
+                }
                 for (n, v) in task.text.sorted(by: { $0.key < $1.key }) {
                     extra.append((MPP.CustomField.text[n - 1], MPP.encodeUnicode(v)))
                 }
@@ -1392,7 +1398,7 @@ private final class Session {
         let F = MPP.TaskField.self
         var data = Set<UInt32>([F.notes, F.wbs])
         data.formUnion(MPP.CustomField.text + MPP.CustomField.number + MPP.CustomField.date + MPP.CustomField.flag)
-        data.formUnion([F.preleveledStart, F.preleveledFinish])
+        data.formUnion([F.preleveledStart, F.preleveledFinish, F.earnedValueMethod, F.physicalPercentComplete])
         data.formUnion(MPP14File.taskBaselineStart + MPP14File.taskBaselineFinish + MPP14File.taskBaselineDuration
                        + MPP14File.taskBaselineUnits + MPP14File.taskBaselineWork + MPP14File.taskBaselineCost)
         data.formUnion(W.TaskIDs.baselineTimephased)
