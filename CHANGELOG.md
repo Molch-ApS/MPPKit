@@ -3,7 +3,7 @@
 Each release is also on [GitHub](https://github.com/Molch-ApS/MPPKit/releases),
 with every pull request in it. Releases before 0.6.0 are described only there.
 
-## Unreleased
+## 0.11.0
 
 ### Added
 
@@ -31,6 +31,11 @@ with every pull request in it. Releases before 0.6.0 are described only there.
   value method (`ProjectTask.earnedValueMethod`, `nil` for the plan's
   default) and its Physical % Complete (`ProjectTask.physicalPercentComplete`,
   a whole percent, `nil` until set).
+- Earned value as Project calculates it (#1146): `EarnedValue` holds BCWS,
+  BCWP, ACWP, SV, CV, SV %, CV %, CPI, SPI, EAC, VAC, TCPI and BAC, and
+  `Project.earnedValue` gives them for a task (a summary rolled up from its
+  children), an assignment and the whole plan, at the status date and against
+  the plan's earned value baseline and each task's method.
 
 ### Changed
 
