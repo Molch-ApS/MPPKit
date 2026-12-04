@@ -60,7 +60,7 @@ public enum FormulaValue: Equatable, Sendable {
         case .cost:
             let value = FormulaSupport.number(self) ?? 0
             let symbol = currency ?? ""
-            return symbol + String(format: "%.2f", value)
+            return symbol + FormulaSupport.fixed(value, decimals: 2)
         case .flag:
             return (FormulaSupport.number(self) ?? 0) != 0 ? "Yes" : "No"
         }
@@ -124,11 +124,11 @@ public struct FormulaIndicator: Equatable, Sendable {
         guard candidate != .null, candidate != .error else { return false }
         switch test {
         case .contains:
-            return FormulaSupport.string(candidate).range(of: FormulaSupport.string(value),
-                                                          options: .caseInsensitive) != nil
+            return FormulaSupport.containsIgnoringCase(FormulaSupport.string(candidate),
+                                                       FormulaSupport.string(value))
         case .doesNotContain:
-            return FormulaSupport.string(candidate).range(of: FormulaSupport.string(value),
-                                                          options: .caseInsensitive) == nil
+            return !FormulaSupport.containsIgnoringCase(FormulaSupport.string(candidate),
+                                                        FormulaSupport.string(value))
         case .isWithin, .isNotWithin:
             guard let low = compare(candidate, value), let high = compare(candidate, to ?? value) else {
                 return false
@@ -161,8 +161,8 @@ public struct FormulaIndicator: Equatable, Sendable {
         }
         if case .string = a {
             let sa = FormulaSupport.string(a), sb = FormulaSupport.string(b)
-            let r = sa.caseInsensitiveCompare(sb)
-            return r == .orderedSame ? 0 : (r == .orderedAscending ? -1 : 1)
+            let r = FormulaSupport.compareIgnoringCase(sa, sb)
+            return r == 0 ? 0 : (r < 0 ? -1 : 1)
         }
         guard let na = FormulaSupport.number(a), let nb = FormulaSupport.number(b) else { return nil }
         return na == nb ? 0 : (na < nb ? -1 : 1)
@@ -753,7 +753,7 @@ private struct FormulaScope {
                 guard y != 0 else { return .error }
                 return .number(x.truncatingRemainder(dividingBy: y))
             default:
-                return .number(pow(x, y))
+                return .number(FormulaSupport.power(x, y))
             }
         default:
             return .error
@@ -771,13 +771,13 @@ private struct FormulaScope {
         }
         if case .string = a {
             let x = FormulaSupport.string(a), y = FormulaSupport.string(b)
-            let result = x.caseInsensitiveCompare(y)
-            return result == .orderedSame ? 0 : (result == .orderedAscending ? -1 : 1)
+            let result = FormulaSupport.compareIgnoringCase(x, y)
+            return result == 0 ? 0 : (result < 0 ? -1 : 1)
         }
         if case .string = b {
             let x = FormulaSupport.string(a), y = FormulaSupport.string(b)
-            let result = x.caseInsensitiveCompare(y)
-            return result == .orderedSame ? 0 : (result == .orderedAscending ? -1 : 1)
+            let result = FormulaSupport.compareIgnoringCase(x, y)
+            return result == 0 ? 0 : (result < 0 ? -1 : 1)
         }
         guard let x = FormulaSupport.number(a), let y = FormulaSupport.number(b) else { return nil }
         return x == y ? 0 : (x < y ? -1 : 1)
@@ -818,7 +818,7 @@ private struct FormulaScope {
             guard values.count == 1 else { return .error }
             switch values[0] {
             case .number: return .boolean(true)
-            case .string(let text): return .boolean(Double(text.trimmingCharacters(in: .whitespaces)) != nil)
+            case .string(let text): return .boolean(Double(text.trimmedWhitespace) != nil)
             default: return .boolean(false)
             }
         case "isdate":
@@ -841,20 +841,20 @@ private struct FormulaScope {
         case "round":
             guard values.count >= 1, let n = FormulaSupport.number(values[0]) else { return .error }
             let digits = values.count > 1 ? Int.clamped(FormulaSupport.number(values[1]) ?? 0) : 0
-            let factor = pow(10, Double(digits))
+            let factor = FormulaSupport.power(10, Double(digits))
             return .number((n * factor).rounded(.toNearestOrEven) / factor)
         case "sgn":
             guard let n = number(values) else { return .error }
             return .number(n == 0 ? 0 : (n < 0 ? -1 : 1))
         case "sqr":
             guard let n = number(values), n >= 0 else { return .error }
-            return .number(sqrt(n))
+            return .number(n.squareRoot())
         case "exp":
             guard let n = number(values) else { return .error }
-            return .number(exp(n))
+            return .number(FormulaSupport.exp(n))
         case "log":
             guard let n = number(values), n > 0 else { return .error }
-            return .number(log(n))
+            return .number(FormulaSupport.log(n))
 
         case "len":
             guard values.count == 1 else { return .error }
@@ -896,7 +896,7 @@ private struct FormulaScope {
             case "ucase": return .string(s.uppercased())
             case "ltrim": return .string(String(s.drop(while: { $0 == " " })))
             case "rtrim": return .string(String(s.reversed().drop(while: { $0 == " " }).reversed()))
-            default: return .string(s.trimmingCharacters(in: .whitespaces))
+            default: return .string(s.trimmedWhitespace)
             }
         case "format":
             guard values.count == 2 else { return .error }
@@ -1060,7 +1060,7 @@ private enum FormulaSupport {
     /// A custom field by its Project name, with or without the space
     /// (`Text1`, `Text 1`), for tasks and resources.
     static func customField(named name: String) -> FieldKey? {
-        let compact = name.lowercased().replacingOccurrences(of: " ", with: "")
+        let compact = name.lowercased().removing(" ")
         let families: [(String, ClosedRange<Int>, (Int) -> FieldKey)] = [
             ("text", 1...30, FieldKey.text),
             ("number", 1...20, FieldKey.number),
@@ -1083,7 +1083,7 @@ private enum FormulaSupport {
     /// `Baseline Start`, `Baseline 2 Finish`, `Baseline1 Finish` (slot 1) and
     /// `Baseline Finish` (slot 0).
     static func baselineField(named name: String) -> FieldKey? {
-        let compact = name.replacingOccurrences(of: " ", with: "")
+        let compact = name.removing(" ")
         guard compact.hasPrefix("baseline") else { return nil }
         var rest = String(compact.dropFirst("baseline".count))
         var slot = 0
@@ -1127,7 +1127,7 @@ private enum FormulaSupport {
         case .boolean(let b): return b ? -1 : 0
         case .date(let d): return serial(d)
         case .string(let s):
-            let text = s.trimmingCharacters(in: .whitespaces)
+            let text = s.trimmedWhitespace
             return text.isEmpty ? 0 : Double(text)
         case .null: return 0
         case .error: return nil
@@ -1169,9 +1169,126 @@ private enum FormulaSupport {
     static func general(_ value: Double) -> String {
         guard value.isFinite else { return "#ERROR" }
         if value == value.rounded(), abs(value) < 1e15 {
-            return String(format: "%.0f", value)
+            return fixed(value, decimals: 0)
         }
-        return String(format: "%.10g", value)
+        return generalFormat(value, precision: 10)
+    }
+
+    /// `%.Nf`: the value with `decimals` digits after the point, a tie going
+    /// to even as `printf` rounds it.
+    static func fixed(_ value: Double, decimals: Int) -> String {
+        guard value.isFinite else { return nonFinite(value) }
+        let places = max(0, decimals)
+        let scale = power(10, Double(places))
+        let a = abs(value)
+        // From 2^53 every Double is a whole number, so the decimals are zeros;
+        // the product would otherwise lose them (or overflow).
+        if a >= 9_007_199_254_740_992 || !scale.isFinite || !(a * scale).isFinite {
+            let out = integerDigits(a) + (places > 0 ? "." + String(repeating: "0", count: places) : "")
+            return (value.sign == .minus ? "-" : "") + out
+        }
+        var units = (a * scale).rounded(.down)
+        // Which side of the half-way point the exact a × scale is: one
+        // rounding (fma), so its sign is exact.
+        let past = (-(units + 0.5)).addingProduct(a, scale)
+        if past > 0 || (past == 0 && units.truncatingRemainder(dividingBy: 2) == 1) { units += 1 }
+        let text = integerDigits(units)
+        let width = places + 1
+        let digits = String(repeating: "0", count: max(0, width - text.count)) + text
+        let split = digits.count - places
+        var out = String(digits.prefix(max(0, split)))
+        if places > 0 { out += "." + String(digits.suffix(places)) }
+        return (value.sign == .minus ? "-" : "") + out
+    }
+
+    /// `%.Pg`: `precision` significant digits, then the shorter of plain and
+    /// scientific notation without trailing zeros.
+    static func generalFormat(_ value: Double, precision: Int) -> String {
+        guard value.isFinite else { return nonFinite(value) }
+        let negative = value.sign == .minus
+        let p = max(1, precision)
+        if value == 0 { return (negative ? "-" : "") + "0" }
+        var mantissa = abs(value)
+        var exponent = 0
+        while mantissa >= 10 { mantissa /= 10; exponent += 1 }
+        while mantissa < 1 { mantissa *= 10; exponent -= 1 }
+        let scale = power(10, Double(p - 1))
+        var units = (mantissa * scale).rounded(.toNearestOrEven)
+        if units >= scale * 10 { units /= 10; exponent += 1 }
+        let text = integerDigits(units)
+        let digits = String(repeating: "0", count: max(0, p - text.count)) + text
+        var out: String
+        if exponent < -4 || exponent >= p {
+            var fraction = String(digits.dropFirst())
+            while fraction.hasSuffix("0") { fraction.removeLast() }
+            out = String(digits.prefix(1))
+            if !fraction.isEmpty { out += "." + fraction }
+            out += "e" + (exponent < 0 ? "-" : "+") + pad(abs(exponent), 2)
+        } else if exponent >= 0 {
+            let split = exponent + 1
+            var fraction = split < digits.count ? String(digits.dropFirst(split)) : ""
+            while fraction.hasSuffix("0") { fraction.removeLast() }
+            out = String(digits.prefix(split))
+            if !fraction.isEmpty { out += "." + fraction }
+        } else {
+            var fraction = digits
+            while fraction.hasSuffix("0") { fraction.removeLast() }
+            out = "0." + String(repeating: "0", count: -exponent - 1) + fraction
+        }
+        return (negative ? "-" : "") + out
+    }
+
+    /// `%e`: scientific notation with `precision` digits after the point, the
+    /// exponent at least two digits.
+    static func scientific(_ value: Double, precision: Int = 6) -> String {
+        guard value.isFinite else { return nonFinite(value) }
+        let negative = value.sign == .minus
+        let p = max(0, precision)
+        if value == 0 {
+            return (negative ? "-" : "") + "0." + String(repeating: "0", count: p) + "e+00"
+        }
+        var mantissa = abs(value)
+        var exponent = 0
+        while mantissa >= 10 { mantissa /= 10; exponent += 1 }
+        while mantissa < 1 { mantissa *= 10; exponent -= 1 }
+        let scale = power(10, Double(p))
+        var units = (mantissa * scale).rounded(.toNearestOrEven)
+        if units >= scale * 10 { units /= 10; exponent += 1 }
+        let text = integerDigits(units)
+        let digits = String(repeating: "0", count: max(0, p + 1 - text.count)) + text
+        var out = String(digits.prefix(1))
+        if p > 0 { out += "." + String(digits.dropFirst()) }
+        out += "e" + (exponent < 0 ? "-" : "+") + pad(abs(exponent), 2)
+        return (negative ? "-" : "") + out
+    }
+
+    private static func nonFinite(_ value: Double) -> String {
+        value.isNaN ? "nan" : (value.sign == .minus ? "-inf" : "inf")
+    }
+
+    /// The decimal digits of a whole, nonnegative `Double`, without an
+    /// exponent; Foundation's number formatting is not in FoundationEssentials.
+    private static func integerDigits(_ value: Double) -> String {
+        if value < 9_007_199_254_740_992 { return String(Int64(value)) }
+        let text = String(value)
+        guard let e = text.firstIndex(where: { $0 == "e" || $0 == "E" }) else {
+            return text.hasSuffix(".0") ? String(text.dropLast(2)) : text
+        }
+        let mantissa = String(text[..<e])
+        let exponent = Int(text[text.index(after: e)...]) ?? 0
+        var digits = mantissa.filter { $0 != "." }
+        let whole = mantissa.firstIndex(of: ".").map {
+            mantissa.distance(from: mantissa.startIndex, to: $0)
+        } ?? mantissa.count
+        let zeros = exponent - (digits.count - whole)
+        if zeros > 0 { digits += String(repeating: "0", count: zeros) }
+        return digits
+    }
+
+    /// `%0N` for the date pattern's whole numbers.
+    static func pad(_ value: Int, _ width: Int) -> String {
+        let digits = String(abs(value))
+        return (value < 0 ? "-" : "") + String(repeating: "0", count: max(0, width - digits.count)) + digits
     }
 
     static func str(_ value: Double) -> String {
@@ -1181,7 +1298,7 @@ private enum FormulaSupport {
 
     static func shortDate(_ date: Date) -> String {
         let c = components(date)
-        return String(format: "%d/%d/%04d", c.month ?? 0, c.day ?? 0, c.year ?? 0)
+        return "\(c.month ?? 0)/\(c.day ?? 0)/\(pad(c.year ?? 0, 4))"
     }
 
     static func durationText(_ minutes: Double, minutesPerDay: Int) -> String {
@@ -1197,6 +1314,91 @@ private enum FormulaSupport {
         }
         let hours = minutes / 60
         return general(hours) + (abs(hours) == 1 ? " hr" : " hrs")
+    }
+
+    // MARK: Math
+
+    /// `pow` without Foundation: a whole exponent by squaring, a fractional
+    /// one through `exp` and `log`.
+    static func power(_ base: Double, _ exponent: Double) -> Double {
+        if exponent == 0 { return 1 }
+        if base == 0 { return exponent > 0 ? 0 : .infinity }
+        if exponent.rounded(.towardZero) == exponent, abs(exponent) <= 1024 {
+            var n = Int(exponent)
+            var result = 1.0
+            var factor = base
+            if n < 0 { n = -n; factor = 1 / factor }
+            while n > 0 {
+                if n % 2 == 1 { result *= factor }
+                factor *= factor
+                n /= 2
+            }
+            return result
+        }
+        guard base > 0 else { return .nan }
+        return exp(exponent * log(base))
+    }
+
+    /// `e` to the `x`: `x` is split into a whole number of `ln 2` and a
+    /// remainder in [-ln2/2, ln2/2] for a short Taylor series.
+    static func exp(_ x: Double) -> Double {
+        if x.isNaN { return x }
+        if x == .infinity { return .infinity }
+        if x == -.infinity { return 0 }
+        let ln2 = 0.6931471805599453
+        let k = (x / ln2).rounded(.toNearestOrEven)
+        if k > 1024 { return .infinity }
+        if k < -1075 { return 0 }
+        let r = x - k * ln2
+        var term = 1.0, sum = 1.0, n = 1.0
+        while true {
+            term *= r / n
+            let next = sum + term
+            if next == sum { break }
+            sum = next
+            n += 1
+        }
+        return sum * Double(sign: .plus, exponent: Int(k), significand: 1)
+    }
+
+    /// The natural log, from `log(m) = 2 atanh((m-1)/(m+1))` on the
+    /// significand and the binary exponent.
+    static func log(_ x: Double) -> Double {
+        if x.isNaN || x < 0 { return .nan }
+        if x == 0 { return -.infinity }
+        if x == .infinity { return .infinity }
+        let ln2 = 0.6931471805599453
+        // `significand` is in [1, 2) for subnormals too, so the binary
+        // exponent alone separates the magnitude from the series.
+        let exponent = x.exponent
+        let m = x.significand
+        let z = (m - 1) / (m + 1)
+        let z2 = z * z
+        var term = z, sum = z, n = 3.0
+        while true {
+            term *= z2
+            let next = sum + term / n
+            if next == sum { break }
+            sum = next
+            n += 2
+        }
+        return Double(exponent) * ln2 + 2 * sum
+    }
+
+    // MARK: Strings
+
+    /// Whether `text` contains `search` regardless of case, as Project's text
+    /// tests do; an empty search is no match.
+    static func containsIgnoringCase(_ text: String, _ search: String) -> Bool {
+        guard !search.isEmpty else { return false }
+        return text.lowercased().contains(search.lowercased())
+    }
+
+    /// -1, 0 or 1 as `a` comes before, equal to or after `b`, ignoring case.
+    static func compareIgnoringCase(_ a: String, _ b: String) -> Int {
+        let x = a.lowercased(), y = b.lowercased()
+        if x == y { return 0 }
+        return x < y ? -1 : 1
     }
 
     // MARK: Dates
@@ -1226,7 +1428,7 @@ private enum FormulaSupport {
     /// then day/month/year when the first number cannot be a month, then
     /// year-month-day and month names.
     static func parseDate(_ raw: String) -> Date? {
-        var text = raw.trimmingCharacters(in: .whitespaces)
+        var text = raw.trimmedWhitespace
         guard !text.isEmpty else { return nil }
 
         // A time after the date: "1/4/2027 08:00".
@@ -1244,12 +1446,11 @@ private enum FormulaSupport {
     }
 
     private static func parseDatePart(_ raw: String) -> Date? {
-        let text = raw.trimmingCharacters(in: .whitespaces)
+        let text = raw.trimmedWhitespace
         guard !text.isEmpty else { return nil }
 
         // 2027-01-04 and 4-1-2027: a four-digit first part is the year.
-        let separators = CharacterSet(charactersIn: "/-.")
-        let parts = text.components(separatedBy: separators).filter { !$0.isEmpty }
+        let parts = text.split { $0 == "/" || $0 == "-" || $0 == "." }.map(String.init)
         if parts.count == 3, parts.allSatisfy({ Int($0) != nil }) {
             let numbers = parts.compactMap(Int.init)
             var year = numbers[2], month = numbers[0], day = numbers[1]
@@ -1260,7 +1461,7 @@ private enum FormulaSupport {
         }
 
         // "January 4, 2027" and "4 January 2027".
-        let words = text.replacingOccurrences(of: ",", with: " ")
+        let words = text.replacing(",", with: " ")
             .split(whereSeparator: { $0.isWhitespace }).map(String.init)
         if words.count == 3 {
             if let month = monthNumber(words[0]), let day = Int(words[1]), let year = Int(words[2]) {
@@ -1296,7 +1497,7 @@ private enum FormulaSupport {
     /// The interval token Project's date functions accept (`d`, `h`, `n`,
     /// `m`, `yyyy`, and so on), lowercased and without plural letters.
     static func interval(_ value: FormulaValue) -> String? {
-        var text = string(value).lowercased().trimmingCharacters(in: .whitespaces)
+        var text = string(value).lowercased().trimmedWhitespace
         if text.hasPrefix("interval") { return nil }
         if text.hasSuffix("s") && !["ms"].contains(text) { text.removeLast() }
         let valid: Set<String> = ["yyyy", "yy", "y", "q", "m", "mm", "d", "dd", "w", "ww",
@@ -1390,7 +1591,7 @@ private enum FormulaSupport {
     // MARK: Durations
 
     static func durationUnit(_ raw: String) -> DurationUnit? {
-        let text = raw.lowercased().trimmingCharacters(in: .whitespaces)
+        let text = raw.lowercased().trimmedWhitespace
         switch text {
         case "m", "min", "mins", "minute", "minutes": return .minute
         case "h", "hr", "hrs", "hour", "hours": return .hour
@@ -1405,7 +1606,7 @@ private enum FormulaSupport {
     /// A duration in minutes from a number or text such as "3d" or "4 hrs".
     static func duration(_ raw: String, minutesPerDay: Int, minutesPerWeek: Int,
                          daysPerMonth: Int) -> Double {
-        let text = raw.trimmingCharacters(in: .whitespaces).lowercased()
+        let text = raw.trimmedWhitespace.lowercased()
         var numberPart = ""
         var unitPart = ""
         for character in text {
@@ -1471,12 +1672,14 @@ private enum FormulaSupport {
     /// project calendar, and an unknown name is an error.
     static func workingTime(_ value: FormulaValue?, project: Project) -> WorkingTime? {
         guard let value, value != .null else { return WorkingTime(calendar: project.calendar) }
-        let name = string(value).trimmingCharacters(in: .whitespaces)
+        let name = string(value).trimmedWhitespace
         if name.isEmpty { return WorkingTime(calendar: project.calendar) }
-        if name.caseInsensitiveCompare(project.calendar?.name ?? "Standard") == .orderedSame {
+        if FormulaSupport.compareIgnoringCase(name, project.calendar?.name ?? "Standard") == 0 {
             return WorkingTime(calendar: project.calendar)
         }
-        if let calendar = project.calendars.first(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) {
+        if let calendar = project.calendars.first(where: {
+            FormulaSupport.compareIgnoringCase($0.name, name) == 0
+        }) {
             return WorkingTime(calendar: calendar)
         }
         return nil
@@ -1488,9 +1691,14 @@ private enum FormulaSupport {
     static func stringIndex(_ needle: FormulaValue, in haystack: FormulaValue, from: Int) -> Int {
         let text = string(haystack), search = string(needle)
         guard from >= 1, from <= text.count + 1, !search.isEmpty else { return 0 }
-        let offset = text.index(text.startIndex, offsetBy: from - 1)
-        guard let range = text.range(of: search, options: [], range: offset..<text.endIndex) else { return 0 }
-        return text.distance(from: text.startIndex, to: range.lowerBound) + 1
+        var index = text.index(text.startIndex, offsetBy: from - 1)
+        while index < text.endIndex {
+            if text[index...].hasPrefix(search) {
+                return text.distance(from: text.startIndex, to: index) + 1
+            }
+            index = text.index(after: index)
+        }
+        return 0
     }
 
     // MARK: Format
@@ -1511,7 +1719,7 @@ private enum FormulaSupport {
         if ["general number", "fixed", "standard", "currency", "percent", "scientific"].contains(lower) {
             return false
         }
-        return lower.range(of: "[ymdhnswq]", options: .regularExpression) != nil
+        return lower.contains(where: { "ymdhnswq".contains($0) })
     }
 
     static func formatDate(_ date: Date, _ pattern: String) -> String {
@@ -1551,8 +1759,8 @@ private enum FormulaSupport {
                 out += (c.hour ?? 0) < 12 ? "A" : "P"
                 i = pattern.index(i, offsetBy: 3); continue
             }
-            if take(4, "yyyy") { out += String(format: "%04d", c.year ?? 0); continue }
-            if take(2, "yy") { out += String(format: "%02d", (c.year ?? 0) % 100); continue }
+            if take(4, "yyyy") { out += pad(c.year ?? 0, 4); continue }
+            if take(2, "yy") { out += pad((c.year ?? 0) % 100, 2); continue }
             if lower.hasPrefix("mmmm") {
                 out += monthNames[max(0, min(11, (c.month ?? 1) - 1))]
                 i = pattern.index(i, offsetBy: 4); continue
@@ -1561,7 +1769,7 @@ private enum FormulaSupport {
                 out += String(monthNames[max(0, min(11, (c.month ?? 1) - 1))].prefix(3))
                 i = pattern.index(i, offsetBy: 3); continue
             }
-            if take(2, "mm") { out += String(format: "%02d", c.month ?? 0); continue }
+            if take(2, "mm") { out += pad(c.month ?? 0, 2); continue }
             if take(1, "m") { out += String(c.month ?? 0); continue }
             if lower.hasPrefix("dddd") {
                 out += dayNames[max(0, min(6, (c.weekday ?? 1) - 1))]
@@ -1571,22 +1779,22 @@ private enum FormulaSupport {
                 out += String(dayNames[max(0, min(6, (c.weekday ?? 1) - 1))].prefix(3))
                 i = pattern.index(i, offsetBy: 3); continue
             }
-            if take(2, "dd") { out += String(format: "%02d", c.day ?? 0); continue }
+            if take(2, "dd") { out += pad(c.day ?? 0, 2); continue }
             if take(1, "d") { out += String(c.day ?? 0); continue }
             if take(2, "hh") {
-                out += String(format: "%02d", hasAmPm ? ((c.hour ?? 0) % 12 == 0 ? 12 : (c.hour ?? 0) % 12) : (c.hour ?? 0))
+                out += pad(hasAmPm ? ((c.hour ?? 0) % 12 == 0 ? 12 : (c.hour ?? 0) % 12) : (c.hour ?? 0), 2)
                 continue
             }
             if take(1, "h") {
                 out += String(hasAmPm ? ((c.hour ?? 0) % 12 == 0 ? 12 : (c.hour ?? 0) % 12) : (c.hour ?? 0))
                 continue
             }
-            if take(2, "nn") { out += String(format: "%02d", c.minute ?? 0); continue }
+            if take(2, "nn") { out += pad(c.minute ?? 0, 2); continue }
             if take(1, "n") { out += String(c.minute ?? 0); continue }
-            if take(2, "ss") { out += String(format: "%02d", c.second ?? 0); continue }
+            if take(2, "ss") { out += pad(c.second ?? 0, 2); continue }
             if take(1, "s") { out += String(c.second ?? 0); continue }
             if take(1, "q") { out += String(((c.month ?? 1) - 1) / 3 + 1); continue }
-            if take(2, "ww") { out += String(format: "%02d", c.weekOfYear ?? 0); continue }
+            if take(2, "ww") { out += pad(c.weekOfYear ?? 0, 2); continue }
             if take(1, "w") { out += String(c.weekday ?? 0); continue }
             out.append(pattern[i])
             i = pattern.index(after: i)
@@ -1595,33 +1803,33 @@ private enum FormulaSupport {
     }
 
     static func formatNumber(_ value: Double, _ pattern: String, currency: String) -> String {
-        let trimmed = pattern.trimmingCharacters(in: .whitespaces)
+        let trimmed = pattern.trimmedWhitespace
         let lower = trimmed.lowercased()
         switch lower {
         case "", "general", "general number":
             return general(value)
         case "fixed":
-            return String(format: "%.2f", value)
+            return fixed(value, decimals: 2)
         case "standard":
             return grouped(value, decimals: 2)
         case "currency":
             return currency + grouped(value, decimals: 2)
         case "percent":
-            return String(format: "%.2f", value * 100) + "%"
+            return fixed(value * 100, decimals: 2) + "%"
         case "scientific":
-            return String(format: "%e", value)
+            return scientific(value)
         default:
             break
         }
         if lower.contains("%") {
             let decimals = fractionDigits(trimmed)
-            return String(format: "%.\(decimals)f", value * 100) + "%"
+            return fixed(value * 100, decimals: decimals) + "%"
         }
         if lower.contains("c") && !lower.contains("0") && !lower.contains("#") {
             return currency + grouped(value, decimals: 2)
         }
         let decimals = fractionDigits(trimmed)
-        var text = String(format: "%.\(decimals)f", value)
+        var text = fixed(value, decimals: decimals)
         let parts = text.split(separator: ".", maxSplits: 1, omittingEmptySubsequences: false)
         var whole = String(parts.first ?? "0")
         let fraction = parts.count > 1 ? String(parts[1]) : ""
@@ -1634,7 +1842,7 @@ private enum FormulaSupport {
         text = (negative ? "-" : "") + whole
         if decimals > 0 { text += "." + fraction }
         if trimmed.contains("$") {
-            text = text.replacingOccurrences(of: "$", with: "")
+            text = text.removing("$")
             text = currency + text
         }
         if trimmed.contains("(") && trimmed.contains(")") && negative {
@@ -1649,7 +1857,7 @@ private enum FormulaSupport {
     }
 
     private static func grouped(_ value: Double, decimals: Int) -> String {
-        let text = String(format: "%.\(decimals)f", value)
+        let text = fixed(value, decimals: decimals)
         let parts = text.split(separator: ".", maxSplits: 1, omittingEmptySubsequences: false)
         var whole = String(parts.first ?? "0")
         let fraction = parts.count > 1 ? String(parts[1]) : ""
@@ -1712,7 +1920,7 @@ private enum FormulaSupport {
                 }
                 guard i < characters.count else { return nil }
                 i += 1
-                let trimmed = name.trimmingCharacters(in: .whitespaces)
+                let trimmed = name.trimmedWhitespace
                 guard !trimmed.isEmpty else { return nil }
                 tokens.append(.field(trimmed))
                 continue
@@ -1785,5 +1993,28 @@ private enum FormulaSupport {
             return nil
         }
         return tokens
+    }
+}
+
+// MARK: - Text without Foundation
+
+private extension String {
+    /// Without leading and trailing whitespace, as Foundation's whitespace
+    /// trimming did (all whitespace but newlines); that needs Foundation.
+    var trimmedWhitespace: String {
+        let isSpace: (Character) -> Bool = { $0.isWhitespace && !$0.isNewline }
+        guard let first = firstIndex(where: { !isSpace($0) }),
+              let last = lastIndex(where: { !isSpace($0) }) else { return "" }
+        return String(self[first...last])
+    }
+
+    /// Without every `character`, as removing each occurrence did.
+    func removing(_ character: Character) -> String {
+        filter { $0 != character }
+    }
+
+    /// With every `character` replaced by `replacement`.
+    func replacing(_ character: Character, with replacement: Character) -> String {
+        String(map { $0 == character ? replacement : $0 })
     }
 }
