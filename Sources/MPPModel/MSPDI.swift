@@ -38,17 +38,39 @@ public enum MSPDI {
         if let v = p.author { x.leaf("Author", v) }
         if let v = p.company { x.leaf("Company", v) }
         if let v = p.manager { x.leaf("Manager", v) }
-        x.leaf("ScheduleFromStart", "1")
+        let options = p.options
+        x.leaf("ScheduleFromStart", (options.schedulesFromStart ?? true) ? "1" : "0")
         x.leaf("StartDate", date(p.start))
         if let f = p.finish ?? p.tasks.compactMap(\.finish).max() { x.leaf("FinishDate", date(f)) }
+        if let m = options.fiscalYearStartMonth, (1...12).contains(m) { x.leaf("FYStartDate", date(MPPTime.date(2000, m, 1))) }
+        x.leaf("CriticalSlackLimit", "\(Int(max(0, min(9_999, p.criticalSlackDays.rounded()))))")
+        if let d = options.currencyDigits, (0...9).contains(d) { x.leaf("CurrencyDigits", "\(d)") }
+        if let c = p.currencySymbol { x.leaf("CurrencySymbol", c) }
+        if let pos = options.currencyPosition { x.leaf("CurrencySymbolPosition", "\(currencyPositionCode(pos))") }
         x.leaf("CalendarUID", "1")
         x.leaf("DefaultStartTime", clock(p.defaultStartTime))
         x.leaf("DefaultFinishTime", clock(p.defaultFinishTime))
         x.leaf("MinutesPerDay", "\(p.minutesPerDay)")
         x.leaf("MinutesPerWeek", "\(p.minutesPerWeek)")
         x.leaf("DaysPerMonth", "\(p.daysPerMonth)")
+        if let t = options.defaultTaskType { x.leaf("DefaultTaskType", "\(taskTypeCode(t))") }
+        if let u = options.durationUnit { x.leaf("DurationFormat", "\(entryUnitCode(u))") }
+        if let u = options.workUnit { x.leaf("WorkFormat", "\(entryUnitCode(u))") }
+        x.leaf("HonorConstraints", p.honorsConstraintDates ? "1" : "0")
+        if let m = options.earnedValueMethod { x.leaf("EarnedValueMethod", "\(earnedValueMethodCode(m))") }
+        x.leaf("MultipleCriticalPaths", p.multipleCriticalPaths ? "1" : "0")
+        if let v = options.newTasksEffortDriven { x.leaf("NewTasksEffortDriven", v ? "1" : "0") }
+        if let v = options.newTasksEstimated { x.leaf("NewTasksEstimated", v ? "1" : "0") }
+        x.leaf("SplitsInProgressTasks", p.splitsInProgressTasks ? "1" : "0")
+        if let v = options.spreadsActualCostToStatusDate { x.leaf("SpreadActualCost", v ? "1" : "0") }
+        if let v = options.fiscalYearNamedByStart { x.leaf("FiscalYearStart", v ? "1" : "0") }
+        if let d = options.firstWeekday, (1...7).contains(d) { x.leaf("WeekStartDay", "\(d - 1)") }
+        if let b = options.earnedValueBaseline, (0...10).contains(b) { x.leaf("BaselineForEarnedValue", "\(b)") }
         if let s = p.statusDate { x.leaf("StatusDate", date(s)) }
-        if let c = p.currencySymbol { x.leaf("CurrencySymbol", c) }
+        if let v = options.autolinksTasks { x.leaf("Autolink", v ? "1" : "0") }
+        if let v = options.calculatesActualCosts { x.leaf("ActualsInSync", v ? "1" : "0") }
+        if let v = options.newTasksManual { x.leaf("NewTasksAreManual", v ? "1" : "0") }
+        if let v = options.showsProjectSummaryTask { x.leaf("ShowProjectSummaryTask", v ? "1" : "0") }
 
         // Text field names.
         let aliases = p.fieldAliases.compactMap { key, name -> (Int, String)? in
@@ -95,6 +117,8 @@ public enum MSPDI {
             x.leaf("Estimated", t.estimated ? "1" : "0")
             x.leaf("Milestone", t.milestone || t.durationDays == 0 ? "1" : "0")
             x.leaf("Summary", summaries.contains(t.uid) ? "1" : "0")
+            if let s = t.earlyStart { x.leaf("EarlyStart", date(s)) }
+            if let f = t.earlyFinish { x.leaf("EarlyFinish", date(f)) }
             x.leaf("PercentComplete", "\(t.percentComplete)")
             if let a = t.actualStart { x.leaf("ActualStart", date(a)) }
             if let a = t.actualFinish { x.leaf("ActualFinish", date(a)) }
@@ -104,6 +128,12 @@ public enum MSPDI {
             if let c = t.calendar, let uid = calendarUIDs[c] { x.leaf("CalendarUID", "\(uid)") }
             x.leaf("Type", "\(["fixed_units": 0, "fixed_duration": 1, "fixed_work": 2][t.taskType] ?? 0)")
             x.leaf("EffortDriven", t.effortDriven ? "1" : "0")
+            x.leaf("LevelAssignments", t.levelAssignments ? "1" : "0")
+            x.leaf("LevelingCanSplit", t.levelingCanSplit ? "1" : "0")
+            x.leaf("LevelingDelay", "\(Int.clamped(t.levelingDelay * 10))")
+            x.leaf("LevelingDelayFormat", "\(unitCode(t.levelingDelayUnits))")
+            if let d = t.preleveledStart { x.leaf("PreLeveledStart", date(d)) }
+            if let d = t.preleveledFinish { x.leaf("PreLeveledFinish", date(d)) }
             if !t.notes.isEmpty { x.leaf("Notes", t.notes) }
             for r in p.relations where r.succUID == t.uid {
                 x.open("PredecessorLink")
@@ -131,6 +161,7 @@ public enum MSPDI {
                 x.leaf("Work", duration(minutes: Int.clamped(b.workHours * 60)))
                 x.close("Baseline")
             }
+            x.leaf("Active", t.active ? "1" : "0")
             x.close("Task")
         }
         x.close("Tasks")
@@ -146,6 +177,8 @@ public enum MSPDI {
             if !r.email.isEmpty { x.leaf("EmailAddress", r.email) }
             if !r.group.isEmpty { x.leaf("Group", r.group) }
             x.leaf("MaxUnits", fixed2(r.maxUnits))
+            x.leaf("CanLevel", r.canLevel ? "1" : "0")
+            x.leaf("BookingType", r.bookingType == .proposed ? "1" : "0")
             x.close("Resource")
         }
         x.close("Resources")
@@ -156,6 +189,9 @@ public enum MSPDI {
             x.leaf("UID", "\(a.uid == 0 ? i + 1 : a.uid)")
             x.leaf("TaskUID", "\(a.taskUID)")
             x.leaf("ResourceUID", "\(a.resourceUID)")
+            x.leaf("LevelingDelay", "\(Int.clamped(a.levelingDelay * 10))")
+            // The assignment's delay is always in working days; the model has no unit word for it.
+            x.leaf("LevelingDelayFormat", "7")
             x.leaf("Units", fixed2(a.units))
             let hours = a.workHours > 0 ? a.workHours
                 : (p.task(uid: a.taskUID).map { $0.durationDays * Double(p.minutesPerDay) / 60 * a.units } ?? 0)
@@ -236,6 +272,31 @@ public enum MSPDI {
         if let v = tree["DefaultStartTime"].flatMap(parseClock) { p.defaultStartTime = v }
         if let v = tree["DefaultFinishTime"].flatMap(parseClock) { p.defaultFinishTime = v }
         p.currencySymbol = tree["CurrencySymbol"]
+        p.honorsConstraintDates = tree["HonorConstraints"].map { $0 == "1" } ?? p.honorsConstraintDates
+        p.splitsInProgressTasks = tree["SplitsInProgressTasks"].map { $0 == "1" } ?? p.splitsInProgressTasks
+        p.multipleCriticalPaths = tree["MultipleCriticalPaths"].map { $0 == "1" } ?? p.multipleCriticalPaths
+        if let v = tree["CriticalSlackLimit"].flatMap(Int.init) { p.criticalSlackDays = Double(v) }
+
+        var options = ProjectOptions()
+        options.schedulesFromStart = tree["ScheduleFromStart"].map { $0 == "1" }
+        if let d = dateOf(tree["FYStartDate"]) { options.fiscalYearStartMonth = month(d) }
+        if let d = tree["WeekStartDay"].flatMap(Int.init), (0...6).contains(d) { options.firstWeekday = d + 1 }
+        options.fiscalYearNamedByStart = tree["FiscalYearStart"].map { $0 == "1" }
+        options.currencyPosition = tree["CurrencySymbolPosition"].flatMap(Int.init).flatMap(currencyPositionLabel)
+        if let d = tree["CurrencyDigits"].flatMap(Int.init), (0...9).contains(d) { options.currencyDigits = d }
+        options.defaultTaskType = tree["DefaultTaskType"].flatMap(Int.init).flatMap(taskTypeLabel)
+        options.newTasksEffortDriven = tree["NewTasksEffortDriven"].map { $0 == "1" }
+        options.newTasksEstimated = tree["NewTasksEstimated"].map { $0 == "1" }
+        options.newTasksManual = tree["NewTasksAreManual"].map { $0 == "1" }
+        options.durationUnit = tree["DurationFormat"].flatMap(Int.init).flatMap(entryUnitLabel)
+        options.workUnit = tree["WorkFormat"].flatMap(Int.init).flatMap(entryUnitLabel)
+        options.autolinksTasks = tree["Autolink"].map { $0 == "1" }
+        options.earnedValueMethod = tree["EarnedValueMethod"].flatMap(Int.init).flatMap(earnedValueMethodLabel)
+        if let b = tree["BaselineForEarnedValue"].flatMap(Int.init), (0...10).contains(b) { options.earnedValueBaseline = b }
+        options.calculatesActualCosts = tree["ActualsInSync"].map { $0 == "1" }
+        options.spreadsActualCostToStatusDate = tree["SpreadActualCost"].map { $0 == "1" }
+        options.showsProjectSummaryTask = tree["ShowProjectSummaryTask"].map { $0 == "1" }
+        p.options = options
         for a in tree.child("ExtendedAttributes")?.children("ExtendedAttribute") ?? [] {
             if let id = a["FieldID"].flatMap(Int.init), let n = textNumber(id), let alias = a["Alias"], !alias.isEmpty {
                 p.fieldAliases["text\(n)"] = alias
@@ -290,6 +351,15 @@ public enum MSPDI {
             if let c = t["CalendarUID"].flatMap(Int.init), c >= 0 { task.calendar = calendarNames[c] }
             task.taskType = ["0": "fixed_units", "1": "fixed_duration", "2": "fixed_work"][t["Type"] ?? "0"] ?? "fixed_units"
             task.effortDriven = t["EffortDriven"] == "1"
+            task.active = t["Active"].map { $0 == "1" } ?? true
+            task.earlyStart = dateOf(t["EarlyStart"])
+            task.earlyFinish = dateOf(t["EarlyFinish"])
+            task.levelAssignments = t["LevelAssignments"].map { $0 == "1" } ?? true
+            task.levelingCanSplit = t["LevelingCanSplit"].map { $0 == "1" } ?? true
+            task.levelingDelay = Double(t["LevelingDelay"].flatMap(Int.init) ?? 0) / 10
+            if let c = t["LevelingDelayFormat"].flatMap(Int.init) { task.levelingDelayUnits = levelingDelayUnits(c) }
+            task.preleveledStart = dateOf(t["PreLeveledStart"])
+            task.preleveledFinish = dateOf(t["PreLeveledFinish"])
             task.notes = t["Notes"] ?? ""
             for a in t.children("ExtendedAttribute") {
                 if let id = a["FieldID"].flatMap(Int.init), let n = textNumber(id), let v = a["Value"] { task.text[n] = v }
@@ -321,6 +391,8 @@ public enum MSPDI {
             res.group = r["Group"] ?? ""
             res.type = ["0": "material", "1": "work", "2": "cost"][r["Type"] ?? "1"] ?? "work"
             res.maxUnits = r["MaxUnits"].flatMap(Double.init) ?? 1
+            res.canLevel = r["CanLevel"].map { $0 == "1" } ?? true
+            res.bookingType = r["BookingType"].flatMap(Int.init) == 1 ? .proposed : .committed
             p.resources.append(res)
         }
         let taskUIDs = Set(p.tasks.map(\.uid)), resourceUIDs = Set(p.resources.map(\.uid))
@@ -331,6 +403,7 @@ public enum MSPDI {
             asg.uid = a["UID"].flatMap(Int.init) ?? 0
             asg.units = a["Units"].flatMap(Double.init) ?? 1
             asg.workHours = Double(a["Work"].flatMap(parseDuration) ?? 0) / 60
+            asg.levelingDelay = Double(a["LevelingDelay"].flatMap(Int.init) ?? 0) / 10
             p.assignments.append(asg)
         }
         p.relations.removeAll { !taskUIDs.contains($0.predUID) || !taskUIDs.contains($0.succUID) }
@@ -436,6 +509,12 @@ public enum MSPDI {
         if m == 2 { return (y % 4 == 0 && y % 100 != 0) || y % 400 == 0 ? 29 : 28 }
         return [4, 6, 9, 11].contains(m) ? 30 : 31
     }
+    /// The calendar month (1...12) of a wall-clock date, as `civil` gives it.
+    static func month(_ date: Date) -> Int {
+        let t = date.timeIntervalSince1970
+        let seconds = t.isFinite ? t.rounded(.down) : 0
+        return civil(Int((seconds / 86_400).rounded(.down))).1
+    }
     static func parseClock(_ s: String) -> Int? {
         let parts = s.split(separator: ":").compactMap { Int($0) }
         return parts.count >= 2 ? parts[0] * 60 + parts[1] : nil
@@ -480,6 +559,37 @@ public enum MSPDI {
     static func constraintLabel(_ code: Int) -> String {
         ["ASAP", "ALAP", "MSO", "MFO", "SNET", "SNLT", "FNET", "FNLT"][min(max(code, 0), 7)]
     }
+
+    // Project options, in the codes the MSPDI schema gives them.
+    static func currencyPositionCode(_ p: ProjectOptions.CurrencyPosition) -> Int {
+        [.before: 0, .after: 1, .beforeWithSpace: 2, .afterWithSpace: 3][p] ?? 0
+    }
+    static func currencyPositionLabel(_ code: Int) -> ProjectOptions.CurrencyPosition? {
+        [0: .before, 1: .after, 2: .beforeWithSpace, 3: .afterWithSpace][code]
+    }
+    static func taskTypeCode(_ t: TaskType) -> Int {
+        [.fixedUnits: 0, .fixedDuration: 1, .fixedWork: 2][t] ?? 0
+    }
+    static func taskTypeLabel(_ code: Int) -> TaskType? {
+        [0: .fixedUnits, 1: .fixedDuration, 2: .fixedWork][code]
+    }
+    /// The entry units are the five working time units only (the file never
+    /// stores an elapsed one), as `DurationFormat`/`WorkFormat` codes.
+    static func entryUnitCode(_ u: ProjectOptions.EntryUnit) -> Int {
+        [.minutes: 3, .hours: 5, .days: 7, .weeks: 9, .months: 11][u] ?? 7
+    }
+    static func entryUnitLabel(_ code: Int) -> ProjectOptions.EntryUnit? {
+        [3: .minutes, 5: .hours, 7: .days, 9: .weeks, 11: .months][code]
+    }
+    static func earnedValueMethodCode(_ m: ProjectOptions.EarnedValueMethod) -> Int {
+        m == .percentComplete ? 0 : 1
+    }
+    static func earnedValueMethodLabel(_ code: Int) -> ProjectOptions.EarnedValueMethod? {
+        code == 0 ? .percentComplete : code == 1 ? .physicalPercentComplete : nil
+    }
+    /// `LevelingDelayFormat`'s code: even is elapsed, odd is working time. The
+    /// model keeps only that much in `levelingDelayUnits` ("d" / "ed").
+    static func levelingDelayUnits(_ code: Int) -> String { code.isMultiple(of: 2) ? "ed" : "d" }
 
     /// Project's field ids for Text1...Text30 (`pjTaskText1` …).
     static let textFieldIDs: [Int] = [188_743_731, 188_743_734, 188_743_737, 188_743_740, 188_743_743,
