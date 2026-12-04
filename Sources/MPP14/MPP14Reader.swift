@@ -569,6 +569,7 @@ public final class MPP14File {
             task.actualFinish = k.timestamp(i, MPP.TaskField.actualFinish)
             task.workHours = Self.hours(k.f64(i, MPP.TaskField.work))
             task.priority = Int(k.u16(i, MPP.TaskField.priority) ?? 500)
+            task.active = k.flag(i, MPP.TaskField.active, default: true)
             task.levelingDelay = Double(k.u32(i, MPP.TaskField.levelingDelay) ?? 0) / 10
             task.levelingDelayUnits = k.u16(i, MPP.TaskField.levelingDelayUnits)
                 .flatMap { MPP.unitCodes[$0] } ?? "ed"

@@ -19,6 +19,10 @@ with every pull request in it. Releases before 0.6.0 are described only there.
 - Free slack (`Project.freeFloatMinutes`, `freeFloats` and `freeSlack`),
   computed as Project computes it: how far a task can slip before delaying a
   successor's early start, or, with no successor, the project finish.
+- A task's Active flag (`ProjectTask.active`), read and written. The
+  scheduler follows it as Project does: an inactive task keeps its dates but
+  passes its links on as if it took no time, and doesn't widen its summary or
+  hold the project's finish.
 - A task's early dates (`ProjectTask.earlyStart` and `earlyFinish`) are read
   and written, so total and free slack are measured against the dates the
   network gives rather than the dates a "no later than" constraint holds the

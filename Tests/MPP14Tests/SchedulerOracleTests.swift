@@ -216,4 +216,52 @@ final class SchedulerOracleTests: XCTestCase {
         try Scheduler.schedule(&p)
         XCTAssertEqual(p.task(uid: 1)?.finish, d(1, 11, 8))
     }
+
+    // MARK: 2. Inactive tasks
+
+    /// An inactive task keeps its dates but passes its links on as if it took
+    /// no time: A (2 days) -> B (3 days, inactive) -> C (2 days). C starts when
+    /// B would; the project finishes with C; B's own late dates come from its
+    /// link to C, so it shows -1440 minutes (three days) of slack, and A none.
+    func testInactiveTaskPassesItsLinksOn() throws {
+        var p = plan([task(1, 2), task(2, 3) { $0.active = false }, task(3, 2)],
+                     [Relation(predUID: 1, succUID: 2), Relation(predUID: 2, succUID: 3)])
+        try Scheduler.schedule(&p)
+        XCTAssertEqual(p.task(uid: 2)?.start, d(1, 6, 8))
+        XCTAssertEqual(p.task(uid: 2)?.finish, d(1, 8, 17))
+        XCTAssertEqual(p.task(uid: 3)?.start, d(1, 6, 8))
+        XCTAssertEqual(p.task(uid: 3)?.finish, d(1, 7, 17))
+        XCTAssertEqual(p.task(uid: 2)?.lateStart, d(1, 1, 8))
+        XCTAssertEqual(p.task(uid: 2)?.lateFinish, d(1, 5, 17))
+        XCTAssertEqual(p.totalFloatMinutes(uid: 1), 0)
+        XCTAssertEqual(p.totalFloatMinutes(uid: 2), -3 * 480)
+        XCTAssertEqual(p.totalFloatMinutes(uid: 3), 0)
+    }
+
+    /// An inactive child doesn't widen its summary: Design over Build (5 days,
+    /// inactive) -> Test (2 days), then Deploy (1 day). Design spans Test
+    /// alone, and the project ends with it.
+    func testInactiveChildLeavesItsSummary() throws {
+        var p = plan([task(1, 0), task(2, 5) { $0.active = false; $0.outlineLevel = 2; $0.parentUID = 1 },
+                      task(3, 2) { $0.outlineLevel = 2; $0.parentUID = 1 }, task(4, 1)],
+                     [Relation(predUID: 2, succUID: 3)])
+        try Scheduler.schedule(&p)
+        XCTAssertEqual(p.task(uid: 3)?.start, d(1, 4, 8))
+        XCTAssertEqual(p.task(uid: 1)?.finish, d(1, 5, 17))
+        XCTAssertEqual(p.task(uid: 4)?.lateFinish, d(1, 5, 17))
+        XCTAssertEqual(p.task(uid: 2)?.lateFinish, d(1, 1, 17))
+    }
+
+    /// Active is written and read back: the bit Project reads, and its copy.
+    func testActiveRoundTripsThroughTheWriter() throws {
+        var p = plan([task(1, 2), task(2, 3) { $0.active = false }, task(3, 2)],
+                     [Relation(predUID: 1, succUID: 2), Relation(predUID: 2, succUID: 3)])
+        try Scheduler.schedule(&p)
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("Samples/Blank-Template.mpp")
+        let template = try MPP14Template.neutralized([UInt8](Data(contentsOf: url)))
+        let back = try MPP14File(bytes: try MPP14Writer(template: template).build(p)).readProject()
+        XCTAssertEqual(back.tasks.map(\.active), [true, false, true])
+        XCTAssertEqual(back.task(uid: 3)?.start, d(1, 6, 8))
+    }
 }

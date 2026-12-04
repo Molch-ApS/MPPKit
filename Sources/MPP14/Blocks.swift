@@ -208,6 +208,11 @@ public enum MPP {
         /// without it, but writes it whenever the delay is not zero.
         public static let hasLevelingDelay: UInt32 = 378
         /// "Leveling Can Split": on by default; the bit is cleared to turn it off.
+        /// Active (a meta bit, set when the task is active): the bit Project
+        /// reads. `activeCopy` is a second bit it writes with it and doesn't
+        /// read (#685).
+        public static let active: UInt32 = 1332
+        public static let activeCopy: UInt32 = 19
         public static let levelingCanSplit: UInt32 = 252
         /// "Level Assignments" (level individually): on by default.
         public static let levelAssignments: UInt32 = 253

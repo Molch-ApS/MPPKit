@@ -190,7 +190,10 @@ public enum Scheduler {
                         project.tasks[index[uid]!] = task
                         continue
                     }
-                    let spans = kids.map { project.tasks[index[$0]!] }
+                    // An inactive child doesn't widen its summary, unless all
+                    // of them are inactive (#685).
+                    let all = kids.map { project.tasks[index[$0]!] }
+                    let spans = all.contains(where: \.active) ? all.filter(\.active) : all
                     task.start = spans.compactMap(\.start).min()
                     task.finish = spans.compactMap(\.finish).max()
                     if let s = task.start, let f = task.finish {
@@ -224,7 +227,10 @@ public enum Scheduler {
                 let lt = lagTime(for: task)
                 for rel in incoming[uid] ?? [] {
                     let pred = project.tasks[index[rel.predUID]!]
-                    guard let ps = pred.start, let pf = pred.finish else { continue }
+                    guard let ps = pred.start, var pf = pred.finish else { continue }
+                    // An inactive task passes its links on as if it took no
+                    // time: its successors follow its start (#685).
+                    if !pred.active { pf = ps }
                     switch rel.type {
                     case "SS": start = max(start, lagged(ps, rel, sign: 1, wt: lt))
                     case "FF": finishFloor = max(finishFloor ?? .distantPast, lagged(pf, rel, sign: 1, wt: lt))
@@ -327,8 +333,12 @@ public enum Scheduler {
         func backward() throws {
             // A manual summary's dates can extend past its leaves, so the pass
             // starts from the latest finish anywhere, not only among leaves.
-            guard let projectFinish = project.tasks.compactMap(\.finish).max() else { return }
+            // An inactive task doesn't hold the project's finish (#685).
+            guard let projectFinish = project.tasks.filter(\.active).compactMap(\.finish).max() else { return }
             var stopDate: [Int: Date] = [:]
+            /// For an inactive task: where its links bind it, as if it took no
+            /// time. Its predecessors see this, not its own late dates.
+            var passThrough: [Int: Date] = [:]
             /// Per link: the earliest late start (or stop date, for work under
             /// way) and late finish among the unfinished leaves it binds.
             var successorEnds: [Int: (start: Date?, finish: Date?)] = [:]
@@ -339,6 +349,10 @@ public enum Scheduler {
                     let s = project.tasks[index[succ]!]
                     // Finished work no longer waits for anything.
                     if s.percentComplete == 100 { continue }
+                    if !s.active {
+                        if let p = passThrough[succ] { start = min(start ?? p, p); finish = min(finish ?? p, p) }
+                        continue
+                    }
                     guard let sls = s.lateStart, let slf = s.lateFinish else { continue }
                     // A successor under way holds its predecessors only up to
                     // where its own work has reached (its stop date).
@@ -380,6 +394,10 @@ public enum Scheduler {
                     default: lf = min(lf, lagged(sls, rel, sign: -1, wt: swt))
                     }
                 }
+                // An inactive task passes its links' bound on to the tasks
+                // before it, as if it took no time; its own late dates come
+                // from its links as usual (#685).
+                if !task.active { passThrough[uid] = min(lf, startCap ?? lf) }
                 // A deadline is a late finish the plan has promised: Project
                 // caps the late finish there, which is how a missed deadline
                 // shows as negative float.
@@ -424,7 +442,8 @@ public enum Scheduler {
             // started counts with its own dates, as in Project: a summary over
             // such work has the late dates of its own bar.
             for uid in order.reversed() where children[uid] != nil {
-                let kids = leaves(under: uid).map { project.tasks[index[$0]!] }
+                let leafTasks = leaves(under: uid).map { project.tasks[index[$0]!] }
+                let kids = leafTasks.contains(where: \.active) ? leafTasks.filter(\.active) : leafTasks
                 func asIs(_ t: ProjectTask) -> Bool { t.manual && t.actualStart == nil && t.percentComplete == 0 }
                 project.tasks[index[uid]!].lateStart = kids.compactMap { asIs($0) ? $0.start : $0.lateStart }.min()
                 project.tasks[index[uid]!].lateFinish = kids.compactMap { asIs($0) ? $0.finish : $0.lateFinish }.max()

@@ -686,6 +686,9 @@ private final class Session {
             e.bit(F.hasLevelingDelay, delayTenths != 0)
             e.bit(F.levelingCanSplit, task?.levelingCanSplit ?? true)
             e.bit(F.levelAssignments, task?.levelAssignments ?? true)
+            // Active: the bit Project reads, and the copy it writes with it.
+            e.bit(F.active, task?.active ?? true)
+            e.bit(F.activeCopy, task?.active ?? true)
 
             let actualTenths = Int.clamped(Double(tenths) * Double(percent) / 100)
             e.u16(F.percentComplete, UInt16(percent))

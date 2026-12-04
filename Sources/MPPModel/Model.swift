@@ -304,6 +304,9 @@ public struct ProjectTask: Identifiable, Equatable, Sendable {
     public var workHours: Double = 0
     /// 0...1000, where 500 is normal.
     public var priority: Int = 500
+    /// Project's Active: an inactive task keeps its dates but does no work,
+    /// and the scheduler passes its links on as if it took no time.
+    public var active: Bool = true
     /// Resource levelling delay, in minutes; 0 by default. `levelingDelayUnits`
     /// says whether the minutes count wall-clock time ("ed", elapsed days) or
     /// working time ("d").
