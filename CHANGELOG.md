@@ -50,6 +50,15 @@ with every pull request in it. Releases before 0.6.0 are described only there.
   from the file (a changed value is not written yet), and setters change a
   resource's type, max units, table A rates, cost per use and accrual, and a
   task's fixed cost and accrual (`CostCalculationTests`).
+- A task's two earned value inputs, read and written (#1128): its earned
+  value method (`ProjectTask.earnedValueMethod`, `nil` for the plan's
+  default) and its Physical % Complete (`ProjectTask.physicalPercentComplete`,
+  a whole percent, `nil` until set).
+- Earned value as Project calculates it (#1146): `EarnedValue` holds BCWS,
+  BCWP, ACWP, SV, CV, SV %, CV %, CPI, SPI, EAC, VAC, TCPI and BAC, and
+  `Project.earnedValue` gives them for a task (a summary rolled up from its
+  children), an assignment and the whole plan, at the status date and against
+  the plan's earned value baseline and each task's method.
 
 ### Changed
 

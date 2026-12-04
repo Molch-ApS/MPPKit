@@ -194,6 +194,10 @@ public enum MPP {
         public static let deadline: UInt32 = 437
         public static let percentComplete: UInt32 = 32
         public static let percentWorkComplete: UInt32 = 33
+        /// Earned Value Method, var data `u16`: 0 = % Complete, 1 = Physical % Complete.
+        public static let earnedValueMethod: UInt32 = 1122
+        /// Physical % Complete, var data `u16`: a whole percent (40 = 0x0028).
+        public static let physicalPercentComplete: UInt32 = 1119
         public static let actualStart: UInt32 = 41
         public static let actualFinish: UInt32 = 42
         public static let actualWork: UInt32 = 2
