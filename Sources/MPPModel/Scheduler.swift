@@ -309,7 +309,10 @@ public enum Scheduler {
                     ? (task.start.flatMap { s in task.finish.map { wt.minutes(from: s, to: $0) } } ?? 0)
                     : durationMinutes(task) + task.splitMinutes
                 let isMilestone = minutes == 0
-                var lf = projectFinish
+                // With multiple critical paths, a task no link leads on from
+                // may finish no later than it does: the end of every chain is
+                // critical, not only the one that ends the project.
+                var lf = project.multipleCriticalPaths && outgoing[uid] == nil ? (task.finish ?? projectFinish) : projectFinish
                 var startCap: Date?
                 for i in outgoing[uid] ?? [] {
                     let rel = project.relations[i]

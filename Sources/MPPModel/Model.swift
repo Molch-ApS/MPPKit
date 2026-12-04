@@ -579,6 +579,10 @@ public struct Project: Sendable, Equatable {
     /// Project's "Tasks are critical if slack is less than or equal to", in
     /// days. 0 is Project's default.
     public var criticalSlackDays: Double = 0
+    /// Project's "Calculate multiple critical paths" (off by default): a task
+    /// with no successor may finish no later than it does, so the end of
+    /// every chain is critical, not only the chain that ends the project.
+    public var multipleCriticalPaths: Bool = false
     /// e.g. `"£"`.
     public var currencySymbol: String?
     /// e.g. `"GBP"`.
@@ -597,6 +601,8 @@ public struct Project: Sendable, Equatable {
     /// The baseline variance is measured against. Nil means slot 0 when it
     /// holds one, as in Project; see `effectiveBaseline`.
     public var currentBaseline: Int?
+    /// The rest of Project's options for the plan, as the file has them.
+    public var options = ProjectOptions()
 
     public init(title: String, start: Date) {
         self.title = title

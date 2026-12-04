@@ -3,6 +3,34 @@
 Each release is also on [GitHub](https://github.com/Molch-ApS/MPPKit/releases),
 with every pull request in it. Releases before 0.6.0 are described only there.
 
+## 0.10.0
+
+### Added
+
+- Project's options for a plan are read and written:
+  - `Project.multipleCriticalPaths` ("Calculate multiple critical paths"). The
+    scheduler follows it: a task no link leads on from may finish no later
+    than it does, so the end of every chain is critical, as in Project.
+  - `Project.options` (`ProjectOptions`): schedule from start or finish, the
+    first day of the week, the fiscal year, the currency's position and
+    digits, the defaults for new tasks (task type, effort driven, estimated,
+    manually scheduled), the units durations and work are entered in,
+    autolink, the earned value method and baseline, how actual costs are
+    calculated, and whether the project summary task shows. Nil keeps what
+    the file has.
+- `Tests/Files/Project-Options.mpp`: a plan Project for Microsoft 365 saved
+  with every one of these options changed.
+
+### Fixed
+
+- "Tasks will always honor their constraint dates" and "Tasks are critical if
+  slack is less than or equal to" are read from the file, so a plan with
+  either changed in Project is scheduled and shows its critical path as in
+  Project. Both are written too, and so is "Split in-progress tasks", which
+  was read but not written.
+- Changing one of those options recalculates the plan
+  (`hasSameSchedulingInputs`).
+
 ## 0.9.0
 
 ### Added
