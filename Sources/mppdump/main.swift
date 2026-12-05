@@ -632,8 +632,8 @@ case "json":
         ["uid": t.uid, "id": t.rowID, "name": t.name, "outlineLevel": t.outlineLevel, "parentUID": t.parentUID,
          "start": iso(t.start), "finish": iso(t.finish), "durationDays": t.durationDays,
          "durationUnits": t.durationUnits, "estimated": t.estimated, "summary": t.summary,
-         "milestone": t.milestone, "manual": t.manual, "calendar": t.calendar.map { $0 as Any } ?? NSNull(),
-         "notes": t.notes, "wbs": t.wbs.map { $0 as Any } ?? NSNull(), "constraint": t.constraint.map { $0 as Any } ?? NSNull(),
+         "milestone": t.milestone, "manual": t.manual, "calendar": orNull(t.calendar),
+         "notes": t.notes, "wbs": orNull(t.wbs), "constraint": orNull(t.constraint),
          "constraintDate": iso(t.constraintDate), "deadline": iso(t.deadline),
          "percentComplete": t.percentComplete, "actualStart": iso(t.actualStart),
          "actualFinish": iso(t.actualFinish), "workHours": t.workHours, "priority": t.priority,
@@ -684,4 +684,10 @@ case "json":
 
 default:
     fail("unknown command: \(command)")
+}
+
+/// An optional as a JSON value: the value, or null.
+func orNull<T>(_ value: T?) -> Any {
+    guard let value else { return NSNull() }
+    return value
 }
