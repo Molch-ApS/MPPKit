@@ -20,7 +20,8 @@ import Foundation
 /// roadmap #1146 phase 1).
 ///
 /// This is Project's dialog in code. It finds over-allocations a day at a time
-/// (Level Period Basis: Day by Day), walks the tasks in the chosen order, and
+/// (Level Period Basis: Day by Day) against each resource's own working time,
+/// walks the tasks in the chosen order, and
 /// moves a task to the first day its resource has room for it, writing the
 /// move as an elapsed-day levelling delay. A task is never moved past a
 /// "must start/finish on" date, never past a priority of 1000, and never when
@@ -94,6 +95,25 @@ public extension Project {
         let successors = Set(relations.map(\.predUID))
         let slack = totalFloats()
         let timeFor = workingTimes()
+        let taskTimes = taskCalendarTimes()
+        let resourceTimes = resourceCalendarTimes()
+        let projectTime = taskTimes(nil)
+
+        /// The working time of one assignment: its resource's calendar within
+        /// the task's own, or the task's alone when it ignores resource
+        /// calendars (#685).
+        func assignmentTime(_ task: ProjectTask, _ resource: Resource) -> WorkingTime {
+            assignmentWorkingTime(task, resource: resource,
+                                  taskTimes: taskTimes, resourceTimes: resourceTimes)
+        }
+        /// The resource's own calendar, where the plan gives it one.
+        func resourceTime(_ resource: Resource) -> WorkingTime {
+            resourceTimes[resource.uid] ?? projectTime
+        }
+        /// Working minutes of an assignment in `[from, to)`.
+        func workMinutes(_ task: ProjectTask, _ resource: Resource, _ from: Date, _ to: Date) -> Int {
+            assignmentTime(task, resource).minutes(from: from, to: to)
+        }
 
         /// Whether levelling may move this resource's work at all.
         func levelable(_ resource: Resource) -> Bool {
@@ -112,19 +132,21 @@ public extension Project {
         }
         let movable = Set(tasks.filter(canDelay).map(\.uid))
 
-        // Load already placed on each resource, by wall-clock day number.
+        // Work already placed on each resource, in minutes, by wall-clock day
+        // number: each assignment on its own working calendar.
         var load: [Int: [Int: Double]] = [:]
         func addLoad(of task: ProjectTask, start: Date?, finish: Date?) {
             guard task.active, let start, let finish, finish > start else { return }
-            let time = timeFor(task)
             for a in assigned[task.uid] ?? [] {
-                guard byUID[a.resourceUID] != nil else { continue }
+                guard let resource = byUID[a.resourceUID] else { continue }
                 var day = MPPTime.startOfDay(start)
                 while day <= finish {
                     let end = MPPTime.adding(days: 1, to: day)
                     let from = max(start, day), to = min(finish, end)
-                    if to > from, time.minutes(from: from, to: to) > 0 {
-                        load[a.resourceUID, default: [:]][MPPTime.dayNumber(day), default: 0] += a.units
+                    let minutes = to > from ? workMinutes(task, resource, from, to) : 0
+                    if minutes > 0 {
+                        load[a.resourceUID, default: [:]][MPPTime.dayNumber(day), default: 0] +=
+                            a.units * Double(minutes)
                     }
                     day = end
                 }
@@ -161,14 +183,20 @@ public extension Project {
                 if finish > candidate {
                     for a in assigned[task.uid] ?? [] {
                         guard let resource = byUID[a.resourceUID], levelable(resource) else { continue }
-                        let capacity = max(0.01, resource.maxUnits)
                         var day = MPPTime.startOfDay(candidate)
                         while day <= finish, fits {
                             let end = MPPTime.adding(days: 1, to: day)
                             let lo = max(candidate, day), hi = min(finish, end)
-                            if hi > lo, inRange(day), time.minutes(from: lo, to: hi) > 0,
-                               (load[a.resourceUID]?[MPPTime.dayNumber(day)] ?? 0) + a.units > capacity + 0.001 {
-                                fits = false
+                            if hi > lo, inRange(day) {
+                                // The day's work against the time the resource
+                                // has that day, as Project's Day by Day check.
+                                let available = resourceTime(resource).minutes(from: day, to: end)
+                                let work = a.units * Double(workMinutes(task, resource, lo, hi))
+                                let capacity = max(0.01, resource.maxUnits) * Double(available)
+                                if work > 0.001,
+                                   (load[a.resourceUID]?[MPPTime.dayNumber(day)] ?? 0) + work > capacity + 0.001 {
+                                    fits = false
+                                }
                             }
                             day = end
                         }

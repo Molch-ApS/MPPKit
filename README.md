@@ -27,8 +27,9 @@ specification**. There is no Swift or Objective-C library for it anywhere — th
 Apple-platform apps that read `.mpp` all ship closed-source parsers.
 
 `.mpp` is also not one format but four: MPP8 (Project 98), MPP9 (2000/2002),
-MPP12 (2003/2007) and MPP14 (2010 through Microsoft 365). **This package targets
-MPP14**, which covers essentially every file in circulation.
+MPP12 (2003/2007) and MPP14 (2010 through Microsoft 365). **This package reads
+MPP9, MPP12 and MPP14** and writes MPP14; the formats share a compound-file
+layout, so the same reader chooses the dialect from the project storage.
 
 ## Design
 
@@ -64,7 +65,7 @@ their holidays, saved paths, document properties — and
 |---|---|
 | `MPPCFB` | MS-CFB/OLE2 container: reader and writer, OLE property sets |
 | `MPPModel` | Format-independent model, working-time arithmetic, scheduler |
-| `MPP14` | MPP14 reader, writer, calendar codec, template tools |
+| `MPP14` | MPP14 reader and writer, MPP12/MPP9 reader, calendar codec, template tools |
 | `MPPGantt` | Gantt geometry, spatial index and timescale, with no UI framework |
 | `MPPKit` | Umbrella module re-exporting the four above, plus `SampleProject` |
 | `mppdump` | Inspection CLI; writes the sample and blank templates |
@@ -75,7 +76,7 @@ Swift Package Manager:
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/Molch-ApS/MPPKit.git", from: "0.11.0"),
+    .package(url: "https://github.com/Molch-ApS/MPPKit.git", from: "0.12.0"),
 ],
 targets: [
     .target(name: "MyApp", dependencies: ["MPPKit"]),
@@ -142,11 +143,22 @@ Read and written:
 - custom properties (File › Properties › Custom), read and written as text;
 - links: FS, SS, FF, SF with lags and leads in any unit — working, elapsed or a
   percentage of the predecessor — and links on summary tasks;
+- inserted subprojects and external tasks: the subproject file, its read-only
+  and linked flags, the task's ID in the other plan, Project's unique-ID offset,
+  and cross-project links. `Project.expandingSubprojects(loader:)` shows each
+  linked subproject's tasks and links under its insertion task, with Project's
+  UID remapping, as one plan for viewing and scheduling;
 - work resources with max units, initials, e-mail, their own calendars and
   Text1–30, Number1–20, Date1–10, Flag1–20;
   assignments with units, work and progress;
 - calendars: Standard edits, holidays and exceptions with their own working
   hours, any number of base calendars;
+- recurring tasks: the pattern Project keeps on the summary (daily, weekly,
+  monthly or yearly, its interval, days, start/end or count), and the
+  occurrences it makes. `Project.addRecurringTask(name:duration:pattern:)`
+  builds them, and `Project.setRecurrence(_:of:)` edits the pattern and
+  regenerates them on the project calendar. Both `.mpp` and MSPDI's
+  `RecurringData` carry the pattern;
 - project: title, start/finish, status date, currency, minutes per day/week,
   days per month, default start/finish times, document properties.
 
@@ -154,13 +166,14 @@ Read only: custom-field lookup values (resolved to their text).
 
 Kept when a file is saved over itself: everything else Project wrote. Tasks,
 resources and assignments start from their own records, so cost and rates,
-cost rate tables, outline codes, hyperlinks, recurring tasks, split tasks,
+cost rate tables, outline codes, hyperlinks, split tasks,
 Cost1–10, Duration1–10, Start/Finish1–10, enterprise fields, resource
 availability and assignment custom fields are saved as they were, as are
 custom-field definitions (value lists, formulas, indicators). Fields MPPKit
 writes keep Project's bytes while unchanged: notes stay RTF, value-list
-entries stay linked, baselines keep their timephased data, and an
-assignment keeps its work, its own dates and its timephased work (a
+entries stay linked, baselines keep their timephased data, a recurrence
+pattern keeps Project's own 76 bytes, and an assignment keeps its work, its
+own dates and its timephased work (a
 contour, overtime, a part-time calendar) until its units or its task's
 dates, duration or progress change. `RoundTripTests` saves every file in
 the corpus over itself and reads it back. A split task's
@@ -201,8 +214,15 @@ is not created yet; the other delayed work is moved as whole tasks.
 
 Also: Microsoft Project XML (MSPDI) export and import (`MSPDI`), with the same
 fields, including the plan's options and the scheduling and levelling fields,
-for tools and Project versions that do not read `.mpp`. Files from
-Project 2007 and earlier are recognised and refused with a clear message
+for tools and Project versions that do not read `.mpp`.
+
+Files saved by Project 2007 (MPP12) and Project 2000–2003 (MPP9) are read
+through the same `MPP14File` entry point into the same model: tasks, resources,
+assignments, calendars, links and the project's properties. MPP12's blocks are
+MPP14's with the field maps in the project `Props` stream; MPP9 numbers its
+var-data fields differently. Writing them is not supported, and baselines,
+outline-code definitions and some of MPP9's per-day calendar edits are not read
+yet. Project 98 and earlier are refused with a clear message
 (`MPPError.olderFormat`).
 
 Costs are read (standard and overtime rates, cost per use, cost rate tables A
@@ -234,13 +254,25 @@ Resource load is computed as Project computes it: `Project.dailyLoad(of:)` and
 `isOverAllocated` flags a resource whose day's work is more than Max Units
 allow. An assignment's work is spread over its working days on its resource's
 calendar and its task's calendar where it has one, flat where the model has no
-contour.
+contour. A task's "Scheduling ignores resource calendars" flag is read and
+written; set, the task follows its own calendar and the resource's days off no
+longer move it. A fixed-duration task's span stays in its own calendar, so a
+resource's leave changes when its work is done, not the task's finish.
+
+Shared resource pools are read and written (`.mpp`; MSPDI has no element for
+one, so MPPKit writes its own and Project ignores it). `Project.sharingLink`
+holds a sharer's pool path and whether the pool or the sharer takes precedence.
+`Project.sharingResources(from:precedence:)` matches the sharer's resources to
+the pool's by name, remaps its assignments to the pool's resources and settles
+a resource both define by the chosen precedence, and `Project.poolLoad(sharers:)`
+adds every sharer's work against each pool resource so over-allocation across
+plans shows.
 
 Not yet modelled (kept on save, but not read into `Project` or recalculated):
-outline codes, hyperlinks, recurring tasks, and timephased assignment contours
-beyond flat. Split tasks are read with
+outline codes, hyperlinks, and timephased assignment contours beyond flat.
+Split tasks are read with
 their gaps (`splits`: each after so much work, for so long), which move with
-the task. Not supported: blank task-sheet rows and inserted subprojects.
+the task. Not supported: blank task-sheet rows.
 
 Two things Project enforces that the writer does not check:
 
@@ -260,9 +292,14 @@ multiple critical paths, the end of every chain is critical. Progress follows
 Project too: finished work has no float and holds nothing back; work under way has its late start at its actual
 start, float only at its finish, and holds its predecessors only to where its
 own work has reached. A fixed-units task keeps its work when its units change,
-and an effort-driven task keeps its work when a resource is added. It leaves
-`SNLT`/`FNLT` conflicts to Project; resource levelling is a separate pass
-(`Project.levelResources`).
+and an effort-driven task keeps its work when a resource is added. Constraints
+hold as Project holds them: `SNLT`/`FNLT` and `MSO`/`MFO` keep their date
+against a link while the plan honours constraint dates, and
+`Project.constraintConflicts` gives the date the links wanted; with the option
+off the links win. On a summary, Project keeps a Start No Earlier Than (it
+moves the subtasks) and a Finish No Later Than (it caps their late dates
+without moving them); it rejects the other constraint types there. Resource
+levelling is a separate pass (`Project.levelResources`).
 
 ### Against Project's own results
 

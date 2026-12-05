@@ -1,0 +1,59 @@
+  (t: ID | Name | Start | Finish | TotalSlack | ConstraintType | ConstraintDate | Summary)
+== snlt-link ==
+  note: honor constraint dates could not be set: COMException: Unknown name. (Exception from HRESULT: 0x80020006 (DISP_E_UNKNOWNNAME))
+  -- honour on --
+  t 1 | A | 2027-01-04T08:00 | 2027-01-08T17:00 | -1440 | 0 | NA
+  t 2 | B | 2027-01-06T08:00 | 2027-01-07T17:00 | -1440 | 5 | 2027-01-06T08:00
+  note: honor constraint dates could not be set: COMException: Unknown name. (Exception from HRESULT: 0x80020006 (DISP_E_UNKNOWNNAME))
+  -- honour off --
+  t 1 | A | 2027-01-04T08:00 | 2027-01-08T17:00 | -1440 | 0 | NA
+  t 2 | B | 2027-01-06T08:00 | 2027-01-07T17:00 | -1440 | 5 | 2027-01-06T08:00
+== fnlt-link ==
+  note: honor constraint dates could not be set: COMException: Unknown name. (Exception from HRESULT: 0x80020006 (DISP_E_UNKNOWNNAME))
+  -- honour on --
+  t 1 | A | 2027-01-04T08:00 | 2027-01-08T17:00 | -1440 | 0 | NA
+  t 2 | B | 2027-01-06T08:00 | 2027-01-07T17:00 | -1440 | 7 | 2027-01-07T17:00
+  note: honor constraint dates could not be set: COMException: Unknown name. (Exception from HRESULT: 0x80020006 (DISP_E_UNKNOWNNAME))
+  -- honour off --
+  t 1 | A | 2027-01-04T08:00 | 2027-01-08T17:00 | -1440 | 0 | NA
+  t 2 | B | 2027-01-06T08:00 | 2027-01-07T17:00 | -1440 | 7 | 2027-01-07T17:00
+== mso-link ==
+  note: honor constraint dates could not be set: COMException: Unknown name. (Exception from HRESULT: 0x80020006 (DISP_E_UNKNOWNNAME))
+  -- honour on --
+  t 1 | A | 2027-01-04T08:00 | 2027-01-08T17:00 | -1440 | 0 | NA
+  t 2 | B | 2027-01-06T08:00 | 2027-01-07T17:00 | -1440 | 2 | 2027-01-06T08:00
+  note: honor constraint dates could not be set: COMException: Unknown name. (Exception from HRESULT: 0x80020006 (DISP_E_UNKNOWNNAME))
+  -- honour off --
+  t 1 | A | 2027-01-04T08:00 | 2027-01-08T17:00 | -1440 | 0 | NA
+  t 2 | B | 2027-01-06T08:00 | 2027-01-07T17:00 | -1440 | 2 | 2027-01-06T08:00
+== mfo-link ==
+  note: honor constraint dates could not be set: COMException: Unknown name. (Exception from HRESULT: 0x80020006 (DISP_E_UNKNOWNNAME))
+  -- honour on --
+  t 1 | A | 2027-01-04T08:00 | 2027-01-08T17:00 | -1440 | 0 | NA
+  t 2 | B | 2027-01-06T08:00 | 2027-01-07T17:00 | -1440 | 3 | 2027-01-07T17:00
+  note: honor constraint dates could not be set: COMException: Unknown name. (Exception from HRESULT: 0x80020006 (DISP_E_UNKNOWNNAME))
+  -- honour off --
+  t 1 | A | 2027-01-04T08:00 | 2027-01-08T17:00 | -1440 | 0 | NA
+  t 2 | B | 2027-01-06T08:00 | 2027-01-07T17:00 | -1440 | 3 | 2027-01-07T17:00
+== summary-snet ==
+  note: honor constraint dates could not be set: COMException: Unknown name. (Exception from HRESULT: 0x80020006 (DISP_E_UNKNOWNNAME))
+  -- honour on --
+  t 1 | S | 2027-01-11T08:00 | 2027-01-15T17:00 | 0 | 4 | 2027-01-11T08:00 | Summary
+  t 2 | A | 2027-01-11T08:00 | 2027-01-12T17:00 | 0 | 0 | NA
+  t 3 | B | 2027-01-13T08:00 | 2027-01-15T17:00 | 0 | 0 | NA
+  note: honor constraint dates could not be set: COMException: Unknown name. (Exception from HRESULT: 0x80020006 (DISP_E_UNKNOWNNAME))
+  -- honour off --
+  t 1 | S | 2027-01-11T08:00 | 2027-01-15T17:00 | 0 | 4 | 2027-01-11T08:00 | Summary
+  t 2 | A | 2027-01-11T08:00 | 2027-01-12T17:00 | 0 | 0 | NA
+  t 3 | B | 2027-01-13T08:00 | 2027-01-15T17:00 | 0 | 0 | NA
+== summary-fnlt ==
+  note: honor constraint dates could not be set: COMException: Unknown name. (Exception from HRESULT: 0x80020006 (DISP_E_UNKNOWNNAME))
+  -- honour on --
+  t 1 | S | 2027-01-04T08:00 | 2027-01-08T17:00 | -960 | 0 | NA | Summary
+  t 2 | A | 2027-01-04T08:00 | 2027-01-05T17:00 | -960 | 0 | NA
+  t 3 | B | 2027-01-06T08:00 | 2027-01-08T17:00 | -960 | 0 | NA
+  note: honor constraint dates could not be set: COMException: Unknown name. (Exception from HRESULT: 0x80020006 (DISP_E_UNKNOWNNAME))
+  -- honour off --
+  t 1 | S | 2027-01-04T08:00 | 2027-01-08T17:00 | 0 | 0 | NA | Summary
+  t 2 | A | 2027-01-04T08:00 | 2027-01-05T17:00 | 0 | 0 | NA
+  t 3 | B | 2027-01-06T08:00 | 2027-01-08T17:00 | 0 | 0 | NA

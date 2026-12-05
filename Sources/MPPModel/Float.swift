@@ -31,7 +31,7 @@ extension Project {
     /// resources work side by side (see `WorkingTime.init(sideBySide:)`).
     public func workingTimes() -> (ProjectTask) -> WorkingTime {
         let tasksOwn = taskCalendarTimes()
-        let resourceTimes = resourceWorkingTimes()
+        let resourceTimes = resourceCalendarTimes()
         guard !resourceTimes.isEmpty else { return { tasksOwn($0.calendar) } }
         var working: [Int: [Int]] = [:]
         let workers = Set(resources.filter { $0.type != "material" && $0.type != "cost" }.map(\.uid))
@@ -41,7 +41,8 @@ extension Project {
         var cache: [String: WorkingTime] = [:]
         return { task in
             let own = tasksOwn(task.calendar)
-            guard !task.summary, !task.isElapsed, let uids = working[task.uid],
+            guard !task.summary, !task.isElapsed, !task.ignoreResourceCalendars,
+                  let uids = working[task.uid],
                   uids.contains(where: { resourceTimes[$0] != nil }) else { return own }
             let key = "\(task.calendar ?? "")|\(uids.sorted())"
             if let t = cache[key] { return t }
@@ -53,6 +54,20 @@ extension Project {
             cache[key] = t
             return t
         }
+    }
+
+    /// The working time one assignment's work is done in: its resource's own
+    /// calendar, narrowed by the task's where it has one, unless the task
+    /// ignores resource calendars (or its duration is elapsed), when the
+    /// task's own calendar applies alone (#685).
+    func assignmentWorkingTime(_ task: ProjectTask, resource: Resource?,
+                               taskTimes: (String?) -> WorkingTime,
+                               resourceTimes: [Int: WorkingTime]) -> WorkingTime {
+        let own = taskTimes(task.calendar)
+        guard !task.ignoreResourceCalendars, !task.isElapsed, let resource,
+              resource.type != "material", resource.type != "cost",
+              let resourceTime = resourceTimes[resource.uid] else { return own }
+        return task.calendar == nil ? resourceTime : resourceTime.intersecting(own)
     }
 
     /// Working time per base calendar name; nil (or an unknown name) is the
@@ -92,6 +107,23 @@ extension Project {
             if (1...7).allSatisfy({ cal.workingRanges(weekday: $0) == projectCalendar.workingRanges(weekday: $0) }),
                cal.exceptions == projectCalendar.exceptions { continue }
             out[r.uid] = WorkingTime(calendar: cal)
+        }
+        return out
+    }
+
+    /// Working time per work resource, by resource uid: its own resolved
+    /// calendar, or the project calendar where it has none. A task's calendar
+    /// narrows the resource's, so every resource's days matter even when they
+    /// are the project's own (#685).
+    func resourceCalendarTimes() -> [Int: WorkingTime] {
+        var out: [Int: WorkingTime] = [:]
+        let byUID = Dictionary(resourceCalendars.map { ($0.uid, $0) }, uniquingKeysWith: { a, _ in a })
+        for r in resources where r.type != "material" && r.type != "cost" {
+            if let own = r.calendarUID.flatMap({ byUID[$0] }) {
+                out[r.uid] = WorkingTime(calendar: resolvedResourceCalendar(own))
+            } else {
+                out[r.uid] = WorkingTime(calendar: calendar)
+            }
         }
         return out
     }
@@ -251,6 +283,7 @@ extension Project {
                   a.deadline == b.deadline, a.percentComplete == b.percentComplete,
                   a.actualStart == b.actualStart, a.actualFinish == b.actualFinish,
                   a.manual == b.manual, a.calendar == b.calendar,
+                  a.ignoreResourceCalendars == b.ignoreResourceCalendars,
                   a.splitMinutes == b.splitMinutes, a.splits == b.splits,
                   a.milestone == b.milestone else { return false }
             // A manual task's dates are typed in, so they are inputs too.

@@ -40,8 +40,8 @@ import MPPModel
 /// **Saving over the file a project came from** keeps what the model does not
 /// carry. Each task, resource and assignment still in the project (same uid
 /// and GUID) starts from its own record instead of a prototype, so costs and
-/// rates, hyperlinks, outline codes, recurrence, Cost1-10, Duration1-10 and
-/// every other field the writer does not write stay as Project wrote them.
+/// rates, hyperlinks, outline codes, Cost1-10, Duration1-10 and every other
+/// field the writer does not write stay as Project wrote them.
 /// Owned fields that are unchanged keep Project's own bytes too (notes as RTF,
 /// value-list text, baselines with their timephased data), and so does an
 /// assignment's timephased work, splits included, while its dates, work and
@@ -410,6 +410,17 @@ private final class Session {
         for i in project.resources.indices where project.resources[i].guid.count != 16 {
             project.resources[i].guid = options.newGUID()
         }
+        // An inserted subproject needs the offset Project adds to its tasks'
+        // unique IDs: 0x00800000, then another 0x00400000 for each.
+        var usedSubOffsets = Set(project.tasks.compactMap { $0.subproject?.uniqueIDOffset })
+        var nextSubOffset = 0x0080_0000
+        for i in project.tasks.indices where project.tasks[i].isSubproject
+            && project.tasks[i].subproject?.uniqueIDOffset == nil {
+            while usedSubOffsets.contains(nextSubOffset) { nextSubOffset += 0x0040_0000 }
+            project.tasks[i].subproject?.uniqueIDOffset = nextSubOffset
+            usedSubOffsets.insert(nextSubOffset)
+            nextSubOffset += 0x0040_0000
+        }
         // Costs as Project would have them: what the file holds where nothing
         // they depend on changed, worked out afresh where it did.
         project.recalculateCosts(keepingFrom: source)
@@ -689,6 +700,11 @@ private final class Session {
             // Active: the bit Project reads, and the copy it writes with it.
             e.bit(F.active, task?.active ?? true)
             e.bit(F.activeCopy, task?.active ?? true)
+            // Another plan: an inserted subproject (its path lives in
+            // `SubprojectData`) or an external task from it.
+            e.bit(F.externalTask, task?.subproject?.external ?? false)
+            e.bit(F.subprojectReadOnly, task?.subproject?.readOnly ?? false)
+            e.bit(F.ignoreResourceCalendars, task?.ignoreResourceCalendars ?? false)
 
             let actualTenths = Int.clamped(Double(tenths) * Double(percent) / 100)
             e.u16(F.percentComplete, UInt16(percent))
@@ -787,6 +803,17 @@ private final class Session {
             // Var data.
             var extra: [(UInt32, [UInt8])] = []
             if let task {
+                if let sp = task.subproject {
+                    if let id = sp.taskID {
+                        extra.append((F.subprojectTaskID, le(UInt32(clamping: id))))
+                    }
+                    if let uid = sp.taskUniqueID {
+                        extra.append((F.subprojectTaskUniqueID, le(UInt32(clamping: uid))))
+                    }
+                    if let offset = sp.uniqueIDOffset {
+                        extra.append((F.subprojectTasksUniqueIDOffset, le(UInt32(clamping: offset))))
+                    }
+                }
                 if !task.notes.isEmpty {
                     // Project's own RTF, fonts and formatting included, while the text is unchanged.
                     let rtf = own.vars[uid]?[F.notes].flatMap { MPP14File.decodeRTFNotes($0) == task.notes ? $0 : nil }
@@ -814,6 +841,20 @@ private final class Session {
                 }
                 for (n, v) in task.dateFields.sorted(by: { $0.key < $1.key }) {
                     extra.append((MPP.CustomField.date[n - 1], MPP.encodeTimestamp(v)))
+                }
+                if let pattern = task.recurrence {
+                    let field = F.recurringData
+                    if let was = source?.task(uid: uid), was.recurrence == pattern,
+                       let mine = own.vars[uid] {
+                        // Project's own 76 bytes, with whatever it leaves in
+                        // the words the pattern does not use.
+                        Self.keepUnchanged(&extra, [field], from: mine)
+                    } else {
+                        let tenths = Int.clamped(max(0, pattern.durationDays) * tenthsPerDay)
+                        let last = pattern.finish ?? task.finish ?? pattern.start
+                        extra.append((field, MPP14Recurrence.encode(pattern, durationTenths: tenths,
+                                                                   finishDay: MPPTime.dayNumber(last))))
+                    }
                 }
             }
             for (n, id) in MPP.CustomField.flag.enumerated() {
@@ -920,13 +961,15 @@ private final class Session {
                 }
                 calUID = uid
             }
-            let isSummaryTask = !(children[t.uid] ?? []).isEmpty
+            // An inserted subproject is a summary row even when its tasks are
+            // not in this plan to show beneath it.
+            let isSummaryTask = !(children[t.uid] ?? []).isEmpty || t.isSubproject
             // The task's own record when it came from this file and is still
             // the same kind of row: a summary carries fields a leaf lacks.
             let ownRecord = own.records[t.uid].flatMap { own.summaries.contains(t.uid) == isSummaryTask ? $0 : nil }
             emit(ownRecord ?? (isSummaryTask ? protos.summaryTask : protos.leaf), uid: t.uid, rowID: n + 1, name: t.name, start: e.start, finish: e.finish,
                  tenths: e.tenths, level: t.outlineLevel, parentUID: t.parentUID, guid: t.guid,
-                 parentGUID: parentGUID, isSummary: !(children[t.uid] ?? []).isEmpty, position: n + 2,
+                 parentGUID: parentGUID, isSummary: isSummaryTask, position: n + 2,
                  task: t, percent: pct[t.uid]!, work: workSum[t.uid]!, baselines: t.baselines,
                  calendarUID: calUID, keepsWork: ownRecord != nil && taskWorkKept.contains(t.uid),
                  workPercent: workPct[t.uid],
@@ -1114,6 +1157,7 @@ private final class Session {
 
         writeFieldAliases(project)
         writeEntryTable(project)
+        writeSubprojectData(project)
 
         // ---- Props ------------------------------------------------------------------
         let assnCount = (try? MPP.parseFixedMeta(try stream("TBkndAssn/FixedMeta"), itemSize: 1).declaredCount) ?? 0
@@ -1146,6 +1190,21 @@ private final class Session {
         }
         if props.values[MPP.PropsKey.levelTo] != nil {
             props.values[MPP.PropsKey.levelTo] = MPP.encodeTimestamp(project.levelTo)
+        }
+        // A sharer's pool link. The template's key is replaced, or added when
+        // the template has none; a plan that no longer shares drops it.
+        let poolKey = MPP.PropsKey.resourcePool
+        if let link = project.sharingLink {
+            props.values[poolKey] = MPP.encodeResourcePoolLink(link)
+            if props.typeCodes[poolKey] == nil { props.typeCodes[poolKey] = 0 }
+            if !props.order.contains(poolKey) {
+                let index = props.order.firstIndex { $0 > poolKey } ?? props.order.endIndex
+                props.order.insert(poolKey, at: index)
+            }
+        } else {
+            props.values[poolKey] = nil
+            props.typeCodes[poolKey] = nil
+            props.order.removeAll { $0 == poolKey }
         }
         if props.values[MPP.PropsKey.statusDate] != nil {
             props.values[MPP.PropsKey.statusDate] = MPP.encodeTimestamp(project.statusDate)
@@ -1397,9 +1456,10 @@ private final class Session {
     /// task's own record is kept as Project wrote it.
     static let ownedTaskVars: Set<UInt32> = {
         let F = MPP.TaskField.self
-        var data = Set<UInt32>([F.notes, F.wbs])
+        var data = Set<UInt32>([F.notes, F.wbs, F.recurringData])
         data.formUnion(MPP.CustomField.text + MPP.CustomField.number + MPP.CustomField.date + MPP.CustomField.flag)
         data.formUnion([F.preleveledStart, F.preleveledFinish, F.earnedValueMethod, F.physicalPercentComplete])
+        data.formUnion([F.subprojectTaskID, F.subprojectTaskUniqueID, F.subprojectTasksUniqueIDOffset])
         data.formUnion(MPP14File.taskBaselineStart + MPP14File.taskBaselineFinish + MPP14File.taskBaselineDuration
                        + MPP14File.taskBaselineUnits + MPP14File.taskBaselineWork + MPP14File.taskBaselineCost)
         data.formUnion(W.TaskIDs.baselineTimephased)
@@ -1412,7 +1472,7 @@ private final class Session {
     ///
     /// When the template is the file the project was read from, each task
     /// starts from its own record rather than a prototype, so what the model
-    /// does not carry (costs, hyperlinks, outline codes, recurrence, Cost1-10,
+    /// does not carry (costs, hyperlinks, outline codes, Cost1-10,
     /// Duration1-10 and the rest) is saved as Project wrote it. A task matches
     /// only on both uid and GUID, so another file used as the template never
     /// lends its data to a task that happens to share a uid. The project
@@ -2174,6 +2234,52 @@ private final class Session {
         guard value != old else { return }
         props.values[key] = value
         root.setStream(path: path, MPP.buildProps(props))
+    }
+
+    // MARK: Subprojects
+
+    /// The `Props` entry tying subproject rows and external tasks to their
+    /// files. Project keeps this directory outside the task records, so it is
+    /// rebuilt from the model and removed when the plan has no subprojects.
+    func writeSubprojectData(_ project: Project) {
+        let entries = project.tasks.compactMap { t -> (uid: Int, file: String)? in
+            guard let sp = t.subproject, !sp.file.isEmpty else { return nil }
+            return (t.uid, sp.file)
+        }
+        // Saving the file a plan came from, with the same subprojects, keeps
+        // Project's own directory (and the high bits in its offsets) as it is.
+        if let source {
+            let was = source.tasks.compactMap { t -> (uid: Int, file: String)? in
+                guard let sp = t.subproject, !sp.file.isEmpty else { return nil }
+                return (t.uid, sp.file)
+            }
+            if was.count == entries.count && zip(was, entries).allSatisfy({ $0.uid == $1.uid && $0.file == $1.file }) {
+                return
+            }
+        }
+        func set(_ key: UInt32, _ value: [UInt8]?, type: UInt32) {
+            if let value {
+                if props.values[key] == nil { props.order.append(key); props.typeCodes[key] = type }
+                props.values[key] = value
+            } else {
+                props.values[key] = nil
+                props.order.removeAll { $0 == key }
+            }
+        }
+        guard !entries.isEmpty else {
+            set(MPP.PropsKey.subprojectData, nil, type: 0)
+            set(MPP.PropsKey.subprojectCount, nil, type: 4)
+            set(MPP.PropsKey.subprojectTaskCount, nil, type: 4)
+            return
+        }
+        set(MPP.PropsKey.subprojectData, MPP.SubprojectData.build(entries), type: 0)
+        let items = Set(entries.map(\.file)).count
+        set(MPP.PropsKey.subprojectCount, le(UInt32(items)), type: 4)
+        // Project writes 0 here even with subprojects; keep its own value when
+        // the template has one.
+        if props.values[MPP.PropsKey.subprojectTaskCount] != nil {
+            props.values[MPP.PropsKey.subprojectTaskCount] = le(UInt32(0))
+        }
     }
 
     // MARK: Document metadata

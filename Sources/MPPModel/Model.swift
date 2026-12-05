@@ -109,6 +109,18 @@ public enum MPPTime {
         return String(format: "%04d-%02d-%02d %02d:%02d",
                       c.year ?? 0, c.month ?? 0, c.day ?? 0, c.hour ?? 0, c.minute ?? 0)
     }
+
+    /// The wall-clock year, month (1...12) and day of `date`.
+    public static func yearMonthDay(_ date: Date) -> (year: Int, month: Int, day: Int) {
+        let c = utc.dateComponents([.year, .month, .day], from: date)
+        return (c.year ?? 1, c.month ?? 1, c.day ?? 1)
+    }
+
+    /// Days in a Gregorian month, used by the recurrence rules.
+    public static func daysInMonth(_ year: Int, _ month: Int) -> Int {
+        if month == 2 { return (year % 4 == 0 && year % 100 != 0) || year % 400 == 0 ? 29 : 28 }
+        return [4, 6, 9, 11].contains(month) ? 30 : 31
+    }
 }
 
 
@@ -206,6 +218,24 @@ public enum ConstraintType: String, CaseIterable, Sendable {
     case finishNoLaterThan = "FNLT"
 }
 
+/// A task or summary whose constraint and links disagree: `Scheduler` keeps
+/// the constraint (while the plan honours constraint dates) and holds it at
+/// its constraint date, while the links alone would give it `wantedDate`.
+public struct ConstraintConflict: Equatable, Sendable {
+    public var taskUID: Int
+    /// `SNLT`, `FNLT`, `MSO` or `MFO`.
+    public var constraint: String
+    /// The start (for `SNLT` and `MSO`) or finish (for `FNLT` and `MFO`) the
+    /// links alone would give the task.
+    public var wantedDate: Date
+
+    public init(taskUID: Int, constraint: String, wantedDate: Date) {
+        self.taskUID = taskUID
+        self.constraint = constraint
+        self.wantedDate = wantedDate
+    }
+}
+
 /// Dependency types.
 public enum RelationType: String, CaseIterable, Sendable {
     case finishToFinish = "FF"
@@ -245,6 +275,41 @@ public struct TaskSplit: Equatable, Sendable {
     public init(workMinutes: Int, idleMinutes: Int) {
         self.workMinutes = workMinutes
         self.idleMinutes = idleMinutes
+    }
+}
+
+/// Another plan a task points at: a subproject inserted into this one, or a
+/// task from that plan shown here as a ghost (an external task).
+public struct Subproject: Equatable, Sendable {
+    /// The other plan's path and file name.
+    public var file: String
+    /// Inserted read-only: changes are not written back to the other plan.
+    public var readOnly: Bool = false
+    /// Linked to the other plan rather than inserted as a static copy. This is
+    /// MSPDI's `IsSubproject`; an `.mpp` has no separate field, so a task read
+    /// from one is linked unless it is an external task.
+    public var linked: Bool = true
+    /// True for an external task: the row is a task of the other plan, not the
+    /// inserted subproject itself.
+    public var external: Bool = false
+    /// For an external task, its ID in the other plan.
+    public var taskID: Int?
+    /// For an external task, its unique ID in the other plan.
+    public var taskUniqueID: Int?
+    /// The offset Project adds to the other plan's task unique IDs in this
+    /// plan. Nil when the file has none (Project assigns it in inserted order).
+    public var uniqueIDOffset: Int?
+
+    public init(file: String, readOnly: Bool = false, linked: Bool = true,
+                external: Bool = false, taskID: Int? = nil,
+                taskUniqueID: Int? = nil, uniqueIDOffset: Int? = nil) {
+        self.file = file
+        self.readOnly = readOnly
+        self.linked = linked
+        self.external = external
+        self.taskID = taskID
+        self.taskUniqueID = taskUniqueID
+        self.uniqueIDOffset = uniqueIDOffset
     }
 }
 
@@ -302,10 +367,10 @@ public struct ProjectTask: Identifiable, Equatable, Sendable {
     public var lateStart: Date?
     public var lateFinish: Date?
     /// The earliest dates the network (links and "no earlier than"
-    /// constraints) gives, before a "no later than" constraint pulls the task
-    /// earlier. Total and free slack are measured against these, not `start`/
-    /// `finish`, so a task held earlier than its links shows negative slack.
-    /// Equal to `start`/`finish` for a task with no binding constraint.
+    /// constraints) gives, before a "no later than" or "must" constraint holds
+    /// the task elsewhere. Total and free slack are measured against these, not
+    /// `start`/`finish`, so a task held earlier than its links shows negative
+    /// slack. Equal to `start`/`finish` for a task with no binding constraint.
     public var earlyStart: Date?
     public var earlyFinish: Date?
     /// Total work, in hours.
@@ -315,6 +380,10 @@ public struct ProjectTask: Identifiable, Equatable, Sendable {
     /// Project's Active: an inactive task keeps its dates but does no work,
     /// and the scheduler passes its links on as if it took no time.
     public var active: Bool = true
+    /// "Scheduling ignores resource calendars": the task is worked on its own
+    /// calendar (or the project's) even when its resources have calendars of
+    /// their own (#685).
+    public var ignoreResourceCalendars: Bool = false
     /// Resource levelling delay, in minutes; 0 by default. `levelingDelayUnits`
     /// says whether the minutes count wall-clock time ("ed", elapsed days) or
     /// working time ("d").
@@ -378,8 +447,22 @@ public struct ProjectTask: Identifiable, Equatable, Sendable {
     public var baselines: [Int: Baseline] = [:]
     /// 16 bytes in on-disk (little-endian) order; empty lets the writer mint one.
     public var guid: [UInt8] = []
+    /// Another plan this task points at: an inserted subproject, or an
+    /// external task from it. Nil otherwise.
+    public var subproject: Subproject?
+    /// A recurring task's pattern, on the summary row Project creates for it.
+    /// The occurrences are the summary's child tasks, as Project stores them.
+    public var recurrence: RecurrencePattern?
 
     public var id: Int { uid }
+    /// An inserted subproject rather than an external task.
+    public var isSubproject: Bool { subproject.map { !$0.external } ?? false }
+    /// A task of another plan shown here as a ghost.
+    public var isExternalTask: Bool { subproject?.external ?? false }
+    /// Whether this task is the summary of a recurring task.
+    public var isRecurring: Bool { recurrence != nil }
+    /// Project's Recurring flag, in the model's terms: a pattern is present.
+    public var recurring: Bool { recurrence != nil }
 
     public init(uid: Int, name: String = "", start: Date? = nil, finish: Date? = nil) {
         self.uid = uid
@@ -495,6 +578,31 @@ public struct ProjectCalendar: Equatable, Sendable {
     }
 }
 
+/// Which side's resource details win when a sharer and its pool both define a
+/// resource with the same name. Project's Share Resources dialog calls these
+/// "Pool takes precedence" and "Sharer takes precedence".
+public enum SharingPrecedence: String, Equatable, Sendable, CaseIterable {
+    case pool
+    case sharer
+
+    /// Project's `pjPoolTakesPrecedence`.
+    public static let poolTakesPrecedence = SharingPrecedence.pool
+    /// Project's `pjSharersTakePrecedence`.
+    public static let sharerTakesPrecedence = SharingPrecedence.sharer
+}
+
+/// A sharer plan's link to the resource pool that owns its resources: the
+/// pool's file path and which side wins a resource both plans define.
+public struct SharingLink: Equatable, Sendable {
+    public var path: String
+    public var precedence: SharingPrecedence
+
+    public init(path: String, precedence: SharingPrecedence = .pool) {
+        self.path = path
+        self.precedence = precedence
+    }
+}
+
 public struct Resource: Identifiable, Equatable, Sendable {
     public var uid: Int
     /// Project's `ID` column.
@@ -597,6 +705,9 @@ public struct Project: Sendable, Equatable {
     public var relations: [Relation] = []
     public var resources: [Resource] = []
     public var assignments: [Assignment] = []
+    /// The resource pool this sharer plan points at, if it shares one. A pool
+    /// plan has no link of its own: its sharers point at it.
+    public var sharingLink: SharingLink?
     /// The Standard calendar. The writer applies any week or exception edits.
     public var calendar: ProjectCalendar?
     /// Additional base calendars.
@@ -646,10 +757,15 @@ public struct Project: Sendable, Equatable {
     /// and the done part stays. Off, a started task stays where it is.
     public var splitsInProgressTasks: Bool = true
     /// Project's "Tasks will always honor their constraint dates" (on by
-    /// default): a Start or Finish No Later Than holds the task at its date
-    /// even when a link would push it later, and the link shows negative
-    /// slack. Off, the links win.
+    /// default): a Start or Finish No Later Than and Must Start/Finish On hold
+    /// the task at its date even when a link would push it later, and the link
+    /// shows negative slack. Off, the links win.
     public var honorsConstraintDates: Bool = true
+    /// The conflicts `Scheduler.schedule` found between a task's constraint and
+    /// the date its links alone would give it, for the app to warn with, in
+    /// task order. Empty when the plan does not honour constraint dates or no
+    /// constraint is pushed by a link.
+    public var constraintConflicts: [ConstraintConflict] = []
     /// Project's "Tasks are critical if slack is less than or equal to", in
     /// days. 0 is Project's default.
     public var criticalSlackDays: Double = 0
@@ -695,6 +811,7 @@ public struct Project: Sendable, Equatable {
 // here because Swift synthesises the conformance only in the declaring file.
 extension ProjectTask: Codable {}
 extension TaskSplit: Codable {}
+extension Subproject: Codable {}
 extension PayRate: Codable {}
 extension Relation: Codable {}
 extension Assignment: Codable {}

@@ -26,8 +26,12 @@ final class RoundTripTests: XCTestCase {
             ?? Self.root.appendingPathComponent("Corpus")
         let files = ((try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? [])
             .filter { $0.pathExtension.lowercased() == "mpp" }.sorted { $0.path < $1.path }
-        guard !files.isEmpty else { throw XCTSkip("no corpus in \(dir.path) — run Tools/ci/fetch-corpus.sh") }
-        return files
+        // The corpus now also holds the MPP12 and MPP9 files the legacy reader
+        // is tested against. Writing stays MPP14, so save-over-itself only
+        // applies to the MPP14 half.
+        let writable = files.filter { (try? MPP14File(contentsOf: $0).format) == .mpp14 }
+        guard !writable.isEmpty else { throw XCTSkip("no MPP14 corpus in \(dir.path) — run Tools/ci/fetch-corpus.sh") }
+        return writable
     }
 
     /// What a save over itself still changes, by file: a field name, or
@@ -36,8 +40,6 @@ final class RoundTripTests: XCTestCase {
     private static let knownDifferences: [String: Set<String>] = [
         // Blank task rows are not supported: the rows after one are renumbered.
         "mpp14nulltasks.mpp": ["rowID"],
-        // Inserted subprojects are not supported.
-        "mpp14subproject.mpp": ["summary"],
         // Not a difference: mpp14timephasedsegmentsmanualoffsets.mpp reads
         // back the same, but is not checked in Project (Project hangs on
         // the original).

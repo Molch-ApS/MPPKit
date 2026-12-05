@@ -22,22 +22,28 @@ import Foundation
 ///
 /// Handled: the four link types with lags and leads (working, elapsed or a
 /// percentage of the predecessor), links on summary tasks (they bind every
-/// task underneath), `SNET`, `MSO`, `FNET` and `MFO` constraints, deadlines,
-/// task calendars with changed-hours exceptions, resource calendars (a task
-/// is worked in its work resources' calendars, within its own calendar, each
-/// resource by its own), elapsed durations, split
-/// tasks (their idle time is kept), milestones, manually scheduled tasks (left
-/// where they are, but given late dates) and summary roll-up. Progress follows
+/// task underneath), all eight constraints, deadlines, task calendars with
+/// changed-hours exceptions, resource calendars (a task is worked in its work
+/// resources' calendars, within its own calendar, each resource by its own,
+/// unless the task ignores resource calendars), elapsed durations, split tasks
+/// (their idle time is kept), milestones, manually scheduled tasks (left where
+/// they are, but given late dates) and summary roll-up. Progress follows
 /// Project: finished work has no float and holds nothing back; work under way
 /// has its late start at its actual start and holds its predecessors only to
 /// where its work has reached.
 ///
 /// A backward pass then gives every task its late start and finish (and so
 /// slack and the critical path), and as-late-as-possible tasks are moved to
-/// their late dates. The "no later than" constraints (`SNLT`, `FNLT`) cap the
-/// late dates and, while the project honours constraint dates, hold the task
-/// at the date against its links (the late links then show negative slack).
-/// Resource levelling is not done.
+/// their late dates. The "no later than" constraints (`SNLT`, `FNLT`) and the
+/// "must" constraints (`MSO`, `MFO`) cap the late dates and, while the project
+/// honours constraint dates (Project's default), hold the task at the date
+/// against its links (the late links then show negative slack). The date the
+/// links wanted is kept in `Project.constraintConflicts` for the apps to warn
+/// with; with the option off, the links win. Of the constraints on a summary
+/// task, Project accepts only Start No Earlier Than (it moves every task under
+/// it) and Finish No Later Than (it caps their late dates without moving them);
+/// it rejects the others, so only those two are handled (#685). Resource
+/// levelling is not done.
 public enum Scheduler {
     public enum Failure: Error, CustomStringConvertible, Equatable {
         case unknownTask(Int)
@@ -55,6 +61,7 @@ public enum Scheduler {
 
     /// Recompute `start`, `finish` and summary durations in place.
     public static func schedule(_ project: inout Project) throws {
+        project.constraintConflicts = []
         let projectTime = WorkingTime(calendar: project.calendar)
         var calendars: Set<String> = ["Standard"]
         if let std = project.calendar { calendars.insert(std.name) }
@@ -155,18 +162,22 @@ public enum Scheduler {
         }
         let leafOrder = order.filter { children[$0] == nil }
 
-        // A summary's Start/Finish No Earlier Than moves its children, as
-        // Project moves them: each leaf under it starts/finishes no earlier
-        // than the date (#685).
+        // Project accepts only two constraints on a summary task: a Start No
+        // Earlier Than moves every task under it, and a Finish No Later Than
+        // caps their late dates (showing the overlap as negative slack) without
+        // moving their early dates. It rejects the others with "Invalid
+        // constraint", so those are not read as summary constraints (#685).
         var summaryStartFloor: [Int: Date] = [:]
-        var summaryFinishFloor: [Int: Date] = [:]
+        var summaryFinishCap: [Int: Date] = [:]
         for t in project.tasks where children[t.uid] != nil {
             guard let d = t.constraintDate else { continue }
+            let uids = leaves(under: t.uid)
             switch t.constraint {
             case "SNET":
-                for leaf in leaves(under: t.uid) { summaryStartFloor[leaf] = max(summaryStartFloor[leaf] ?? .distantPast, d) }
-            case "FNET":
-                for leaf in leaves(under: t.uid) { summaryFinishFloor[leaf] = max(summaryFinishFloor[leaf] ?? .distantPast, d) }
+                for uid in uids { summaryStartFloor[uid] = max(summaryStartFloor[uid] ?? .distantPast, d) }
+            case "FNLT":
+                guard project.honorsConstraintDates else { break }
+                for uid in uids { summaryFinishCap[uid] = min(summaryFinishCap[uid] ?? .distantFuture, d) }
             default: break
             }
         }
@@ -177,7 +188,15 @@ public enum Scheduler {
         /// start: the backward pass takes them off again, so the delay gives
         /// no float to the tasks before it (as in Project, #1140).
         var delayAdded: [Int: Int] = [:]
+        // The start and finish the links and no-earlier constraints alone give
+        // each leaf: what a no-later or must constraint, or a summary's, is
+        // compared with when it holds the task elsewhere. Rebuilt on each pass,
+        // so the final schedule's values are the ones reported.
+        var wantedStart: [Int: Date] = [:]
+        var wantedFinish: [Int: Date] = [:]
         func forward(notBefore: [Int: Date]) throws {
+            wantedStart.removeAll(keepingCapacity: true)
+            wantedFinish.removeAll(keepingCapacity: true)
             for uid in order {
                 var task = project.tasks[index[uid]!]
                 if let kids = children[uid] {
@@ -209,6 +228,11 @@ public enum Scheduler {
                 if task.manual, task.start != nil, task.finish != nil { continue }
 
                 let wt = try time(for: task)
+                // A fixed-duration task's duration is counted in its own
+                // calendar: its resources' calendars decide when the work is
+                // done, not how long the task is (#685).
+                let spanTime = task.taskType == TaskType.fixedDuration.rawValue
+                    ? ownTime(task.calendar) : wt
                 let minutes = durationMinutes(task)
                 let isMilestone = minutes == 0
                 // A gap the shorter task no longer reaches goes.
@@ -240,12 +264,10 @@ public enum Scheduler {
                 }
                 switch task.constraint {
                 case "SNET": if let d = task.constraintDate { start = max(start, d) }
-                case "MSO": if let d = task.constraintDate { start = d }
                 case "FNET": if let d = task.constraintDate { finishFloor = max(finishFloor ?? .distantPast, d) }
                 default: break
                 }
                 if let f = summaryStartFloor[uid] { start = max(start, f) }
-                if let f = summaryFinishFloor[uid] { finishFloor = max(finishFloor ?? .distantPast, f) }
                 if let floor = notBefore[uid] { start = max(start, floor) }
                 // A levelling delay moves the start on from where the links and
                 // constraints put it: round the clock for elapsed units, else in
@@ -282,9 +304,9 @@ public enum Scheduler {
                         span = minutes + task.splitMinutes
                     }
                 }
-                var finish = isMilestone ? start : after(start, span, task, wt)
+                var finish = isMilestone ? start : after(start, span, task, spanTime)
                 if let floor = finishFloor {
-                    let fromFinish = isMilestone ? floor : before(floor, span, task, wt)
+                    let fromFinish = isMilestone ? floor : before(floor, span, task, spanTime)
                     if fromFinish > start {
                         // Driven by its finish: Project keeps the finish at
                         // the exact instant the link or constraint imposes
@@ -293,22 +315,43 @@ public enum Scheduler {
                         finish = floor
                     }
                 }
-                if task.constraint == "MFO", let d = task.constraintDate {
-                    finish = d
-                    start = isMilestone ? d : before(d, span, task, wt)
-                }
-                // "No later than" wins over links when the project honours
-                // constraint dates (Project's default): the task is held at
-                // the date, and the late links show as negative slack.
+                // The early dates keep what the links and no-earlier
+                // constraints wanted, before a no-later or must constraint
+                // holds the task elsewhere.
+                wantedStart[uid] = start
+                wantedFinish[uid] = finish
                 task.earlyStart = start
                 task.earlyFinish = finish
-                if project.honorsConstraintDates, started == nil, let d = task.constraintDate {
-                    if task.constraint == "SNLT", start > d {
+                // While the project honours constraint dates (Project's
+                // default), a task's no-later or must constraint holds it at
+                // the date against the links, and the overlap shows as
+                // negative slack. A summary's Finish No Later Than does not
+                // move its children's early dates; it only caps their late
+                // dates in the backward pass (#685).
+                if project.honorsConstraintDates, started == nil {
+                    var startCap: Date?
+                    var finishCap: Date?
+                    if task.constraint == "SNLT", let d = task.constraintDate {
+                        startCap = d
+                    }
+                    if task.constraint == "FNLT", let d = task.constraintDate {
+                        finishCap = d
+                    }
+                    if let cap = startCap, start > cap {
+                        start = cap
+                        finish = isMilestone ? cap : after(cap, span, task, spanTime)
+                    }
+                    if let cap = finishCap, finish > cap {
+                        finish = cap
+                        start = isMilestone ? cap : before(cap, span, task, spanTime)
+                    }
+                    // Must Start On and Must Finish On pin the exact date.
+                    if task.constraint == "MSO", let d = task.constraintDate {
                         start = d
-                        finish = isMilestone ? d : after(d, span, task, wt)
-                    } else if task.constraint == "FNLT", finish > d {
+                        finish = isMilestone ? d : after(d, span, task, spanTime)
+                    } else if task.constraint == "MFO", let d = task.constraintDate {
                         finish = d
-                        start = isMilestone ? d : before(d, span, task, wt)
+                        start = isMilestone ? d : before(d, span, task, spanTime)
                     }
                 }
                 task.start = start
@@ -369,10 +412,14 @@ public enum Scheduler {
             for uid in leafOrder.reversed() {
                 var task = project.tasks[index[uid]!]
                 let wt = try time(for: task)
+                // As in the forward pass, a fixed-duration task's span is
+                // counted in its own calendar (#685).
+                let spanTime = task.taskType == TaskType.fixedDuration.rawValue
+                    ? ownTime(task.calendar) : wt
                 // A manually scheduled task keeps its dates, but Project still
                 // works out how late it could be: its float is real.
                 let minutes = task.manual
-                    ? (task.start.flatMap { s in task.finish.map { wt.minutes(from: s, to: $0) } } ?? 0)
+                    ? (task.start.flatMap { s in task.finish.map { spanTime.minutes(from: s, to: $0) } } ?? 0)
                     : durationMinutes(task) + task.splitMinutes
                 let isMilestone = minutes == 0
                 // With multiple critical paths, a task no link leads on from
@@ -402,12 +449,18 @@ public enum Scheduler {
                 // caps the late finish there, which is how a missed deadline
                 // shows as negative float.
                 if let deadline = task.deadline { lf = min(lf, deadline) }
-                switch task.constraint {
-                case "MFO": if let d = task.constraintDate { lf = d }
-                case "FNLT": if let d = task.constraintDate { lf = min(lf, d) }
-                case "MSO": if let d = task.constraintDate { startCap = d }
-                case "SNLT": if let d = task.constraintDate { startCap = min(startCap ?? .distantFuture, d) }
-                default: break
+                if project.honorsConstraintDates {
+                    switch task.constraint {
+                    case "MFO": if let d = task.constraintDate { lf = d }
+                    case "FNLT": if let d = task.constraintDate { lf = min(lf, d) }
+                    case "MSO": if let d = task.constraintDate { startCap = d }
+                    case "SNLT": if let d = task.constraintDate { startCap = min(startCap ?? .distantFuture, d) }
+                    default: break
+                    }
+                    // A summary's Finish No Later Than caps its leaves' late
+                    // finishes, as a deadline would; it does not move their
+                    // early dates (#685).
+                    if let d = summaryFinishCap[uid] { lf = min(lf, d) }
                 }
                 // Finished work has no float: Project sets its late dates to
                 // the dates it happened on.
@@ -417,23 +470,23 @@ public enum Scheduler {
                     project.tasks[index[uid]!] = task
                     continue
                 }
-                var ls = isMilestone ? lf : before(lf, minutes, task, wt)
+                var ls = isMilestone ? lf : before(lf, minutes, task, spanTime)
                 if let cap = startCap, cap < ls || task.constraint == "MSO" {
                     ls = cap
-                    lf = isMilestone ? cap : after(cap, minutes, task, wt)
+                    lf = isMilestone ? cap : after(cap, minutes, task, spanTime)
                 }
                 // Work under way can no longer start later: its late start is
                 // the day it started, and only its finish has float.
                 if task.actualStart != nil, let s = task.start {
                     ls = s
                     let done = Int.clamped(Double(minutes) * Double(task.percentComplete) / 100)
-                    stopDate[uid] = after(s, done, task, wt)
+                    stopDate[uid] = after(s, done, task, spanTime)
                 }
                 // Project writes an automatic task's late finish at the end of
                 // the working time before it (Friday 17:00, not Monday 08:00).
                 // A manual task and a milestone keep the moment as it is.
-                if !task.manual, !isMilestone, !task.isElapsed, let p = wt.previousWorkingMoment(lf),
-                   p < lf, wt.minutes(from: p, to: lf) == 0 { lf = p }
+                if !task.manual, !isMilestone, !task.isElapsed, let p = spanTime.previousWorkingMoment(lf),
+                   p < lf, spanTime.minutes(from: p, to: lf) == 0 { lf = p }
                 task.lateStart = ls
                 task.lateFinish = lf
                 project.tasks[index[uid]!] = task
@@ -463,6 +516,43 @@ public enum Scheduler {
             try forward(notBefore: alap)
             try backward()
         }
+        // The constraints the links pushed against: the date the links alone
+        // wanted, for the apps to warn with. Only while the plan honours them.
+        // A summary reports a Finish No Later Than against the latest date its
+        // leaves wanted; Project keeps no other constraint on a summary (#685).
+        var conflicts: [ConstraintConflict] = []
+        if project.honorsConstraintDates {
+            for t in project.tasks {
+                guard let d = t.constraintDate, t.actualStart == nil else { continue }
+                if children[t.uid] != nil {
+                    if t.constraint == "FNLT",
+                       let w = leaves(under: t.uid).compactMap({ wantedFinish[$0] }).max(), w > d {
+                        conflicts.append(ConstraintConflict(taskUID: t.uid, constraint: "FNLT", wantedDate: w))
+                    }
+                    continue
+                }
+                switch t.constraint {
+                case "SNLT":
+                    if let w = wantedStart[t.uid], w > d {
+                        conflicts.append(ConstraintConflict(taskUID: t.uid, constraint: "SNLT", wantedDate: w))
+                    }
+                case "FNLT":
+                    if let w = wantedFinish[t.uid], w > d {
+                        conflicts.append(ConstraintConflict(taskUID: t.uid, constraint: "FNLT", wantedDate: w))
+                    }
+                case "MSO":
+                    if let w = wantedStart[t.uid], w > d {
+                        conflicts.append(ConstraintConflict(taskUID: t.uid, constraint: "MSO", wantedDate: w))
+                    }
+                case "MFO":
+                    if let w = wantedFinish[t.uid], w > d {
+                        conflicts.append(ConstraintConflict(taskUID: t.uid, constraint: "MFO", wantedDate: w))
+                    }
+                default: break
+                }
+            }
+        }
+        project.constraintConflicts = conflicts
         project.finish = project.tasks.compactMap(\.finish).max()
     }
 }
@@ -570,6 +660,7 @@ extension Project {
         return wt.start == t.start && wt.finish == t.finish && wt.durationDays == t.durationDays
             && wt.durationUnits == t.durationUnits && wt.percentComplete == t.percentComplete
             && wt.splits == t.splits && wt.calendar == t.calendar
+            && wt.ignoreResourceCalendars == t.ignoreResourceCalendars
             && wa.units == a.units && wa.workHours == a.workHours
             && wa.start == a.start && wa.finish == a.finish
     }

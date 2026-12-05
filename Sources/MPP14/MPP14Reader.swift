@@ -29,8 +29,19 @@ import MPPModel
 /// reorders the field map each time it saves, so offsets differ between files
 /// written by the same version.
 public final class MPP14File {
+    /// Which binary dialect the file is written in. `MPP14File` reads all
+    /// three; only MPP14 can be written.
+    public enum Format: Equatable, Sendable {
+        case mpp14
+        /// Microsoft Project 2007.
+        case mpp12
+        /// Microsoft Project 2000–2003.
+        case mpp9
+    }
+
     public let root: CFBStorage
     public let props: MPP.PropsStream
+    public let format: Format
 
     /// The container's root CLSID. For a genuine Project file this is
     /// `CFBFile.projectRootCLSID`.
@@ -60,17 +71,27 @@ public final class MPP14File {
         if let props14 = try? cfb.root.stream("Props14"), (MPP.parseProps(props14).values[0x3540_0000]?.first ?? 0) & 1 != 0 {
             throw MPPError.passwordProtected
         }
-        let propsPath = "\(MPP.projectStorage)/Props"
-        guard let raw = try? cfb.root.stream(path: propsPath) else {
-            // Earlier Project versions keep the project in a storage named
-            // for their format: say which, rather than "corrupt".
-            let older = ["   112": "Microsoft Project 2007", "   19": "Microsoft Project 2000–2003",
-                         "   18": "Microsoft Project 98"]
+        // The project storage names the format: Project 2010+ uses `   114`,
+        // Project 2007 `   112` and Project 2000–2003 `   19`. All three share
+        // the block layout, so the reader differs only in the storage names and
+        // the Props keys that hold the field maps.
+        let formats: [(String, Format)] = [(MPP.projectStorage, .mpp14),
+                                           (MPP.mpp12Storage, .mpp12),
+                                           (MPP.mpp9Storage, .mpp9)]
+        guard let found = formats.first(where: {
+            (try? cfb.root.stream(path: "\($0.0)/Props")) != nil
+        }) else {
+            // Project 98 and earlier keep the project in a storage too, in a
+            // layout this reader does not know: say which, rather than
+            // "corrupt".
+            let older = ["   18": "Microsoft Project 98", "   11": "Microsoft Project 98"]
             if let version = older.first(where: { cfb.root.children[$0.key] != nil })?.value {
                 throw MPPError.olderFormat(version)
             }
-            throw MPPError.notAnMPPFile("no \(propsPath) stream")
+            throw MPPError.notAnMPPFile("no \(MPP.projectStorage)/Props stream")
         }
+        self.format = found.1
+        let raw = try cfb.root.stream(path: "\(found.0)/Props")
         self.props = MPP.parseProps(raw)
     }
 
@@ -215,8 +236,16 @@ public final class MPP14File {
     }
 
     public func readProject() throws -> Project {
+        switch format {
+        case .mpp14: return try readMPP14Project()
+        case .mpp12, .mpp9: return try LegacyReader(file: self).readProject()
+        }
+    }
+
+    private func readMPP14Project() throws -> Project {
         let calendars = readCalendars()
-        let tasks = try readTasks(calendarNames: calendars.names)
+        let subprojectFiles = MPP.SubprojectData.parse(props[MPP.PropsKey.subprojectData] ?? [])
+        let tasks = try readTasks(calendarNames: calendars.names, subprojectFiles: subprojectFiles)
         let resources = readResources()
         let (assignments, splits) = readAssignments()
         let relations = readRelations()
@@ -261,6 +290,7 @@ public final class MPP14File {
         project.defaultCalendar = props.text(MPP.PropsKey.defaultCalendarName)
         project.currencySymbol = props.text(MPP.PropsKey.currencySymbol)
         project.currencyCode = props.text(MPP.PropsKey.currencyCode)
+        project.sharingLink = props[MPP.PropsKey.resourcePool].flatMap(MPP.decodeResourcePoolLink)
 
         project.minutesPerDay = minutesPerDay
         project.inferSplitGaps()
@@ -398,7 +428,7 @@ public final class MPP14File {
     /// These live outside the MPP14 block structures entirely, in the standard
     /// compound-file summary streams, so they are read independently and their
     /// absence is not an error.
-    private static func applyDocumentProperties(to project: inout Project, root: CFBStorage) {
+    static func applyDocumentProperties(to project: inout Project, root: CFBStorage) {
         if let raw = try? root.stream("\u{5}SummaryInformation") {
             let doc = OLEPropertySet.parse(raw)
             if let s = doc[0] {
@@ -513,7 +543,8 @@ public final class MPP14File {
         }
     }
 
-    private func readTasks(calendarNames: [Int: String]) throws -> [ProjectTask] {
+    private func readTasks(calendarNames: [Int: String],
+                           subprojectFiles: [Int: String]) throws -> [ProjectTask] {
         let k = EntityClass(root: root, storage: "\(MPP.projectStorage)/TBkndTask",
                             metaSize: MPP.taskMetaSize, meta2Size: MPP.taskMeta2Size,
                             propsKey: MPP.PropsKey.taskFieldMap, props: props)
@@ -550,6 +581,10 @@ public final class MPP14File {
                 guard let raw = k.varBytes(Int(uid), id), raw.count >= 22, raw[0] == 0x01 else { continue }
                 task.outlineCodeValues[n + 1] = Array(raw[6..<22])
             }
+            if let raw = k.varBytes(Int(uid), MPP.TaskField.recurringData),
+               let pattern = MPP14Recurrence.decode(raw, tenthsPerDay: tenthsPerDay) {
+                task.recurrence = pattern
+            }
             if let raw = k.varBytes(Int(uid), MPP.TaskField.notes), !raw.isEmpty {
                 task.notes = MPP14File.decodeRTFNotes(raw)
             }
@@ -570,6 +605,7 @@ public final class MPP14File {
             task.workHours = Self.hours(k.f64(i, MPP.TaskField.work))
             task.priority = Int(k.u16(i, MPP.TaskField.priority) ?? 500)
             task.active = k.flag(i, MPP.TaskField.active, default: true)
+            task.ignoreResourceCalendars = k.flag(i, MPP.TaskField.ignoreResourceCalendars)
             task.levelingDelay = Double(k.u32(i, MPP.TaskField.levelingDelay) ?? 0) / 10
             task.levelingDelayUnits = k.u16(i, MPP.TaskField.levelingDelayUnits)
                 .flatMap { MPP.unitCodes[$0] } ?? "ed"
@@ -609,6 +645,21 @@ public final class MPP14File {
             }
             task.created = k.timestamp(i, MPP.TaskField.created)
             task.guid = k.bytes(i, MPP.TaskField.guid, count: 16) ?? []
+            if let file = subprojectFiles[Int(uid)] {
+                var sp = Subproject(file: file,
+                                    readOnly: k.flag(i, MPP.TaskField.subprojectReadOnly),
+                                    external: k.flag(i, MPP.TaskField.externalTask))
+                if let raw = k.varBytes(Int(uid), MPP.TaskField.subprojectTaskID), raw.count >= 4 {
+                    sp.taskID = Int(BinaryReader(raw).u32(at: 0) ?? 0)
+                }
+                if let raw = k.varBytes(Int(uid), MPP.TaskField.subprojectTaskUniqueID), raw.count >= 4 {
+                    sp.taskUniqueID = Int(BinaryReader(raw).u32(at: 0) ?? 0)
+                }
+                if let raw = k.varBytes(Int(uid), MPP.TaskField.subprojectTasksUniqueIDOffset), raw.count >= 4 {
+                    sp.uniqueIDOffset = Int(BinaryReader(raw).u32(at: 0) ?? 0)
+                }
+                task.subproject = sp
+            }
             if let cal = k.i32(i, MPP.TaskField.calendarUniqueID), cal > 0 {
                 task.calendar = calendarNames[Int(cal)]
             }

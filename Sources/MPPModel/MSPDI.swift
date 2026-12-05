@@ -24,7 +24,8 @@ import Foundation
 /// Written and read: project settings, base calendars (week, exceptions with
 /// their working hours), tasks (outline, duration and its units, constraints,
 /// deadline, manual scheduling, progress, notes, Text1–Text30, baseline 0–10),
-/// links (type, lag and its units), resources, and assignments.
+/// links (type, lag and its units, cross-project predecessors), inserted
+/// subprojects and external tasks, resources, and assignments.
 public enum MSPDI {
     // MARK: Writing
 
@@ -35,6 +36,15 @@ public enum MSPDI {
         x.leaf("SaveVersion", "14")
         x.leaf("Name", p.title)
         x.leaf("Title", p.title)
+        // MSPDI has no element for a resource pool link (Project keeps it only
+        // in the .mpp). This one carries it through MPPKit's own XML round
+        // trip; Project ignores the element and drops the link on import.
+        if let link = p.sharingLink {
+            x.open("SharingLink")
+            x.leaf("Path", link.path)
+            x.leaf("Precedence", link.precedence == .pool ? "1" : "2")
+            x.close("SharingLink")
+        }
         if let v = p.author { x.leaf("Author", v) }
         if let v = p.company { x.leaf("Company", v) }
         if let v = p.manager { x.leaf("Manager", v) }
@@ -126,7 +136,19 @@ public enum MSPDI {
             x.leaf("DurationFormat", "\(unitCode(t.durationUnits) + (t.estimated ? 32 : 0))")
             x.leaf("Estimated", t.estimated ? "1" : "0")
             x.leaf("Milestone", t.milestone || t.durationDays == 0 ? "1" : "0")
-            x.leaf("Summary", summaries.contains(t.uid) ? "1" : "0")
+            // An inserted subproject is a summary row even when its tasks are
+            // not in this plan to show beneath it.
+            x.leaf("Summary", summaries.contains(t.uid) || t.isSubproject ? "1" : "0")
+            if let sp = t.subproject {
+                if sp.external {
+                    x.leaf("ExternalTask", "1")
+                    if !sp.file.isEmpty { x.leaf("ExternalTaskProject", sp.file) }
+                } else {
+                    x.leaf("IsSubproject", sp.linked ? "1" : "0")
+                    x.leaf("IsSubprojectReadOnly", sp.readOnly ? "1" : "0")
+                }
+                if !sp.file.isEmpty { x.leaf("SubprojectName", sp.file) }
+            }
             if let s = t.earlyStart { x.leaf("EarlyStart", date(s)) }
             if let f = t.earlyFinish { x.leaf("EarlyFinish", date(f)) }
             x.leaf("PercentComplete", "\(t.percentComplete)")
@@ -138,6 +160,27 @@ public enum MSPDI {
             if let c = t.calendar, let uid = calendarUIDs[c] { x.leaf("CalendarUID", "\(uid)") }
             x.leaf("Type", "\(["fixed_units": 0, "fixed_duration": 1, "fixed_work": 2][t.taskType] ?? 0)")
             x.leaf("EffortDriven", t.effortDriven ? "1" : "0")
+            if let r = t.recurrence {
+                x.leaf("Recurring", "1")
+                x.open("RecurringData")
+                x.leaf("RecurrenceType", "\(recurrenceCode(r.frequency))")
+                x.leaf("StartDate", date(r.start))
+                if let f = r.finish { x.leaf("FinishDate", date(f)) }
+                x.leaf("Occurrences", "\(r.occurrences)")
+                x.leaf("UseEndDate", r.useEndDate ? "1" : "0")
+                x.leaf("WorkingDaysOnly", r.workingDaysOnly ? "1" : "0")
+                x.leaf("Frequency", "\(r.interval)")
+                x.leaf("Duration", duration(minutes: Int.clamped(r.durationDays * Double(p.minutesPerDay))))
+                x.leaf("DurationFormat", "\(unitCode(r.durationUnits))")
+                if r.frequency == .weekly { x.leaf("WeeklyDays", "\(recurrenceWeekdayMask(r.weeklyDays))") }
+                if r.frequency == .monthly || r.frequency == .yearly {
+                    x.leaf("Relative", r.relative ? "1" : "0")
+                    x.leaf("DayNumber", "\(r.dayNumber)")
+                    if let d = r.dayOfWeek { x.leaf("DayOfWeek", "\(d)") }
+                    if let m = r.monthNumber { x.leaf("MonthNumber", "\(m)") }
+                }
+                x.close("RecurringData")
+            }
             x.leaf("LevelAssignments", t.levelAssignments ? "1" : "0")
             x.leaf("LevelingCanSplit", t.levelingCanSplit ? "1" : "0")
             let delay = levelingDelayValue(t.levelingDelay, units: t.levelingDelayUnits, p)
@@ -154,6 +197,13 @@ public enum MSPDI {
                                          : Int.clamped(r.lagDays * Double(p.minutesPerDay) * 10)
                 x.leaf("LinkLag", "\(lag)")
                 x.leaf("LagFormat", "\(unitCode(r.lagUnits))")
+                if let pred = p.task(uid: r.predUID), let sp = pred.subproject, sp.external || sp.taskID != nil {
+                    // Project names the other plan and the task's ID there:
+                    // "C:\plans\work.mpp\12".
+                    x.leaf("CrossProject", "1")
+                    let id = sp.taskID ?? pred.rowID
+                    x.leaf("CrossProjectName", "\(sp.file)\\\(id)")
+                }
                 x.close("PredecessorLink")
             }
             for (n, v) in t.text.sorted(by: { $0.key < $1.key }) {
@@ -173,6 +223,7 @@ public enum MSPDI {
                 x.close("Baseline")
             }
             x.leaf("Active", t.active ? "1" : "0")
+            if t.ignoreResourceCalendars { x.leaf("IgnoreResourceCalendar", "1") }
             x.close("Task")
         }
         x.close("Tasks")
@@ -279,6 +330,12 @@ public enum MSPDI {
         p.manager = tree["Manager"]
         p.finish = dateOf(tree["FinishDate"])
         p.statusDate = dateOf(tree["StatusDate"])
+        if let link = tree.child("SharingLink"), let path = link["Path"], !path.isEmpty {
+            let value = link["Precedence"]?.lowercased()
+            let precedence: SharingPrecedence = value == "2" || value == "sharer" || value == "sharers"
+                ? .sharer : .pool
+            p.sharingLink = SharingLink(path: path, precedence: precedence)
+        }
         if let v = tree["MinutesPerDay"].flatMap(Int.init), v > 0 { p.minutesPerDay = v }
         if let v = tree["MinutesPerWeek"].flatMap(Int.init), v > 0 { p.minutesPerWeek = v }
         if let v = tree["DaysPerMonth"].flatMap(Int.init), v > 0 { p.daysPerMonth = v }
@@ -368,7 +425,11 @@ public enum MSPDI {
             if let c = t["CalendarUID"].flatMap(Int.init), c >= 0 { task.calendar = calendarNames[c] }
             task.taskType = ["0": "fixed_units", "1": "fixed_duration", "2": "fixed_work"][t["Type"] ?? "0"] ?? "fixed_units"
             task.effortDriven = t["EffortDriven"] == "1"
+            if let r = t.child("RecurringData") {
+                task.recurrence = recurrencePattern(r, fallbackStart: task.start, minutesPerDay: p.minutesPerDay)
+            }
             task.active = t["Active"].map { $0 == "1" } ?? true
+            task.ignoreResourceCalendars = t["IgnoreResourceCalendar"] == "1"
             task.earlyStart = dateOf(t["EarlyStart"])
             task.earlyFinish = dateOf(t["EarlyFinish"])
             task.levelAssignments = t["LevelAssignments"].map { $0 == "1" } ?? true
@@ -388,15 +449,54 @@ public enum MSPDI {
                                              durationDays: Double(b["Duration"].flatMap(parseDuration) ?? 0) / Double(p.minutesPerDay),
                                              workHours: Double(b["Work"].flatMap(parseDuration) ?? 0) / 60)
             }
+            let external = t["ExternalTask"] == "1"
+            let subprojectFile = t["SubprojectName"]
+                ?? (external ? t["ExternalTaskProject"] : nil)
+            if let file = subprojectFile, !file.isEmpty {
+                task.subproject = Subproject(file: file,
+                                             readOnly: t["IsSubprojectReadOnly"] == "1",
+                                             linked: t["IsSubproject"] != "0",
+                                             external: external)
+            }
+            p.tasks.append(task)
+        }
+        // Predecessor links come after every task so a cross-project
+        // predecessor can add its ghost row where the file has none.
+        for t in tree.child("Tasks")?.children("Task") ?? [] {
+            guard let uid = t["UID"].flatMap(Int.init), uid != 0, t["IsNull"] != "1" else { continue }
             for l in t.children("PredecessorLink") {
                 guard let pred = l["PredecessorUID"].flatMap(Int.init) else { continue }
                 let type = ["0": "FF", "1": "FS", "2": "SF", "3": "SS"][l["Type"] ?? "1"] ?? "FS"
                 let units = unitLabel(l["LagFormat"].flatMap(Int.init) ?? 7) ?? "d"
                 let raw = Double(l["LinkLag"].flatMap(Int.init) ?? 0)
                 let lag = units.hasSuffix("%") ? raw / 10_000 : raw / 10 / Double(p.minutesPerDay)
+                if l["CrossProject"] == "1", let name = l["CrossProjectName"], !name.isEmpty {
+                    // Project writes "path\ID"; the ID is the task's in the
+                    // other plan, and the row here is its ghost.
+                    let split = name.lastIndex { $0 == "\\" || $0 == "/" }
+                    let file = split.map { String(name[..<$0]) } ?? name
+                    let id = split.flatMap { Int(name[name.index(after: $0)...]) }
+                    if let i = p.tasks.firstIndex(where: { $0.uid == pred }) {
+                        // The task row may already be here with the file but
+                        // without the task's ID in it.
+                        if p.tasks[i].subproject == nil {
+                            p.tasks[i].subproject = Subproject(file: file, external: true, taskID: id)
+                        } else if p.tasks[i].subproject?.taskID == nil {
+                            p.tasks[i].subproject?.taskID = id
+                        }
+                    } else {
+                        var ghost = ProjectTask(uid: pred, name: "External Task")
+                        if let succ = p.task(uid: uid) {
+                            ghost.outlineLevel = succ.outlineLevel
+                            ghost.parentUID = succ.parentUID
+                        }
+                        ghost.subproject = Subproject(file: file, external: true, taskID: id)
+                        if let i = p.tasks.firstIndex(where: { $0.uid == uid }) { p.tasks.insert(ghost, at: i) }
+                        else { p.tasks.append(ghost) }
+                    }
+                }
                 p.relations.append(Relation(predUID: pred, succUID: uid, type: type, lagDays: lag, lagUnits: units))
             }
-            p.tasks.append(task)
         }
         p.normalizeOutline()
 
@@ -571,6 +671,86 @@ public enum MSPDI {
     }
     static func constraintLabel(_ code: Int) -> String {
         ["ASAP", "ALAP", "MSO", "MFO", "SNET", "SNLT", "FNET", "FNLT"][min(max(code, 0), 7)]
+    }
+
+    // Recurring tasks. The pattern travels in a RecurringData element, with
+    // the same words Project's .mpp keeps in its 76-byte recurrence record.
+    static func recurrenceCode(_ f: RecurrenceFrequency) -> Int {
+        [.daily: 1, .weekly: 4, .monthly: 8, .yearly: 16][f] ?? 1
+    }
+
+    static func recurrenceFrequency(_ code: Int) -> RecurrenceFrequency? {
+        [1: .daily, 4: .weekly, 8: .monthly, 16: .yearly][code]
+    }
+
+    /// Sunday is bit 0, as Project's own weekly mask.
+    static func recurrenceWeekdayMask(_ days: Set<Int>) -> Int {
+        days.reduce(0) { $0 | (1 << (max(1, min(7, $1)) - 1)) }
+    }
+
+    static func recurrenceWeekdays(_ s: String) -> Set<Int> {
+        let text = s.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let mask = Int(text) {
+            return Set((1...7).filter { mask & (1 << ($0 - 1)) != 0 })
+        }
+        let names = ["sunday": 1, "monday": 2, "tuesday": 3, "wednesday": 4,
+                     "thursday": 5, "friday": 6, "saturday": 7]
+        var out = Set<Int>()
+        for part in text.split(whereSeparator: { $0 == "," || $0 == " " || $0 == ";" }) {
+            let key = String(part).lowercased()
+            if let day = Int(key), (0...6).contains(day) { out.insert(day + 1) }
+            else if let day = names[key] { out.insert(day) }
+        }
+        return out
+    }
+
+    static func recurrencePattern(_ node: XMLTree, fallbackStart: Date?,
+                                  minutesPerDay: Int) -> RecurrencePattern? {
+        guard let start = (node["StartDate"] ?? node["Start"]).flatMap(parseDate) ?? fallbackStart else {
+            return nil
+        }
+        let typeText = node["RecurrenceType"] ?? node["Type"]
+        let frequency = typeText.flatMap(Int.init).flatMap(recurrenceFrequency)
+            ?? typeText.flatMap(recurrenceFrequency(text:))
+            ?? .daily
+        var pattern = RecurrencePattern(frequency: frequency, start: start)
+        pattern.interval = max(1, node["Frequency"].flatMap(Int.init) ?? node["Interval"].flatMap(Int.init) ?? 1)
+        pattern.finish = (node["FinishDate"] ?? node["EndDate"] ?? node["Finish"]).flatMap(parseDate)
+        pattern.occurrences = max(1, node["Occurrences"].flatMap(Int.init) ?? 1)
+        pattern.useEndDate = node["UseEndDate"].map { $0 == "1" } ?? false
+        pattern.workingDaysOnly = node["WorkingDaysOnly"].map { $0 == "1" } ?? false
+        if let days = node["WeeklyDays"] ?? node["DaysOfWeek"] { pattern.weeklyDays = recurrenceWeekdays(days) }
+        if !node.children("WeeklyDay").isEmpty {
+            pattern.weeklyDays = Set(node.children("WeeklyDay").compactMap { $0["Day"].flatMap(Int.init) }
+                .map { $0 == 0 ? 7 : $0 })
+        }
+        pattern.relative = node["Relative"].map { $0 == "1" } ?? false
+        pattern.dayNumber = max(1, (node["DayNumber"] ?? node["DayOfMonth"] ?? node["MonthDay"])
+            .flatMap(Int.init) ?? 1)
+        if let day = (node["DayOfWeek"] ?? node["MonthItem"]).flatMap(Int.init) {
+            pattern.dayOfWeek = day == 0 ? 1 : day
+        }
+        if let month = (node["MonthNumber"] ?? node["Month"] ?? node["MonthOfYear"]).flatMap(Int.init),
+           (1...12).contains(month) {
+            pattern.monthNumber = month
+        }
+        if let minutes = node["Duration"].flatMap(parseDuration) {
+            pattern.durationDays = Double(minutes) / Double(max(1, minutesPerDay))
+        }
+        if let format = node["DurationFormat"].flatMap(Int.init) {
+            pattern.durationUnits = unitLabel(format) ?? "d"
+        }
+        return pattern
+    }
+
+    static func recurrenceFrequency(text: String) -> RecurrenceFrequency? {
+        switch text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "daily", "day": return .daily
+        case "weekly", "week": return .weekly
+        case "monthly", "month": return .monthly
+        case "yearly", "annual", "year": return .yearly
+        default: return nil
+        }
     }
 
     // Project options, in the codes the MSPDI schema gives them.

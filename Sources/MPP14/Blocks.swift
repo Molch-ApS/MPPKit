@@ -52,6 +52,14 @@ public enum MPP {
         public static let levelFrom: UInt32 = 0x0240_003E
         /// Level To: the end of the plan's levelling window; FFFFFFFF unset.
         public static let levelTo: UInt32 = 0x0240_003F
+        /// The inserted subprojects and external tasks, by task unique ID
+        /// (`SubprojectData`).
+        public static let subprojectData: UInt32 = 0x0240_00A2
+        /// `u32`: how many subproject entries the file holds.
+        public static let subprojectCount: UInt32 = 0x0240_0084
+        /// `u32`: Project writes this beside `subprojectCount`; its value is 0
+        /// in the files seen and it is not needed to read the data.
+        public static let subprojectTaskCount: UInt32 = 0x0240_00A4
         /// "Split in-progress tasks": `u16`, 1 on and 0 off.
         public static let splitInProgressTasks: UInt32 = 37_748_762
         public static let currencyCode: UInt32 = 37_753_787
@@ -68,6 +76,8 @@ public enum MPP {
         public static let baselineSaved: UInt32 = 37_753_749
         /// 2010-era only; stale values make Project renumber task uids.
         public static let legacyNextUIDs: UInt32 = 37_748_910
+        /// The resource pool a sharer points at: see `decodeResourcePoolLink`.
+        public static let resourcePool: UInt32 = 37_748_747
         /// Count of base calendars carrying custom working time.
         public static let editedBaseCalendars: UInt32 = 8_388_609
 
@@ -217,6 +227,8 @@ public enum MPP {
         /// read (#685).
         public static let active: UInt32 = 1332
         public static let activeCopy: UInt32 = 19
+        /// "Scheduling ignores resource calendars": a meta bit, off by default.
+        public static let ignoreResourceCalendars: UInt32 = 399
         public static let levelingCanSplit: UInt32 = 252
         /// "Level Assignments" (level individually): on by default.
         public static let levelAssignments: UInt32 = 253
@@ -240,6 +252,22 @@ public enum MPP {
         /// Boolean on summary rows: set while nothing under them has started
         /// (2/2 unstarted, 0/5 progressed summaries in a Project-written file).
         public static let summaryUnstarted: UInt32 = 381
+        /// Subproject path in `SubprojectData`, not in the task record; the
+        /// field map's 26 entry is left empty in Project's own files.
+        public static let subprojectFile: UInt32 = 26
+        /// Boolean: the row is a task from another plan (a ghost).
+        public static let externalTask: UInt32 = 232
+        /// Boolean: the inserted subproject is read-only.
+        public static let subprojectReadOnly: UInt32 = 246
+        /// Var data `u32`: the task's unique ID in the subproject.
+        public static let subprojectTaskUniqueID: UInt32 = 242
+        /// Var data `u32`: the task's ID in the subproject.
+        public static let subprojectTaskID: UInt32 = 255
+        /// Var data `u32`: the offset added to the subproject's task unique
+        /// IDs here (Project starts at 0x00800000 and adds 0x00400000).
+        public static let subprojectTasksUniqueIDOffset: UInt32 = 458
+        /// The recurring-task pattern, var data, 76 bytes (`MPP14Recurrence`).
+        public static let recurringData: UInt32 = 203
     }
 
     /// Resource fields (`0x0C40` class).
@@ -410,6 +438,85 @@ public enum MPP {
         ]
     }
 
+    /// MPP9's var-data field ids, which are one byte rather than MPP12/14's
+    /// native ids, mapped to the native field each one means.
+    ///
+    /// MPP9 stores the same values as MPP12 but numbers them on its own: task
+    /// name is 11 rather than 14, and the custom fields run in blocks of ten
+    /// (Text1–10 at 14, Text11–20 at 90, Text21–30 at 100). The mapping is
+    /// derived from the MPP12 files the corpus pairs with its MPP9 ones, not
+    /// guessed from the field map, whose ids are already the MPP12 ones.
+    public enum LegacyField {
+        public static let task: [UInt8: UInt32] = {
+            var out: [UInt8: UInt32] = [
+                0x0b: TaskField.name,
+                0x90: TaskField.notes,
+                // Outline code values 1–10.
+                0x7b: 417, 0x7c: 419, 0x7d: 421, 0x7e: 423, 0x7f: 425,
+                0x80: 427, 0x81: 429, 0x82: 431, 0x83: 433, 0x84: 435,
+            ]
+            for (i, id) in CustomField.text.prefix(10).enumerated() {
+                out[UInt8(0x0e + i)] = id
+            }
+            for (i, id) in CustomField.text[10..<20].enumerated() {
+                out[UInt8(0x5a + i)] = id
+            }
+            for (i, id) in CustomField.text[20..<30].enumerated() {
+                out[UInt8(0x64 + i)] = id
+            }
+            for (i, id) in CustomField.number.prefix(10).enumerated() {
+                out[UInt8(0x2d + i)] = id
+            }
+            for (i, id) in CustomField.number[10..<20].enumerated() {
+                out[UInt8(0x6e + i)] = id
+            }
+            for (i, id) in CustomField.date.enumerated() {
+                out[UInt8(0x50 + i)] = id
+            }
+            return out
+        }()
+
+        public static let resource: [UInt8: UInt32] = {
+            var out: [UInt8: UInt32] = [
+                0x01: ResourceField.name,
+                0x02: 85,              // type flags (0x40 = material)
+                0x03: ResourceField.initials,
+                0x06: ResourceField.emailAddress,
+                0x87: 61,              // cost rate table A
+            ]
+            for (i, id) in ResourceCustomField.text.prefix(10).enumerated() {
+                out[UInt8(0x0a + i)] = id
+            }
+            for (i, id) in ResourceCustomField.text[10..<30].enumerated() {
+                out[UInt8(0x14 + i)] = id
+            }
+            // Number1–5 at 0x3c, Number6–20 at 0x41.
+            for (i, id) in ResourceCustomField.number.prefix(5).enumerated() {
+                out[UInt8(0x3c + i)] = id
+            }
+            for (i, id) in ResourceCustomField.number[5..<20].enumerated() {
+                out[UInt8(0x41 + i)] = id
+            }
+            for (i, id) in ResourceCustomField.date.enumerated() {
+                out[UInt8(0x67 + i)] = id
+            }
+            return out
+        }()
+
+        public static let assignment: [UInt8: UInt32] = [
+            0x01: AssignmentField.overtimeWork,
+            0x07: AssignmentField.plannedWork,
+            0x09: AssignmentField.actualWorkData,
+        ]
+
+        /// Calendar names and working data. MPP9 numbers the working-data
+        /// blob 3 where MPP12 and MPP14 number it 8.
+        public static let calendar: [UInt8: UInt32] = [
+            0x01: CalendarVar.name,
+            0x03: CalendarVar.data,
+        ]
+    }
+
     /// Task constraint types, by the code in the constraint-type field.
     public static let constraintTypes: [UInt16: String] = [
         0: "ASAP", 1: "ALAP", 2: "MSO", 3: "MFO",
@@ -431,6 +538,29 @@ public enum MPP {
 
     /// The "project" storage: three spaces followed by 114.
     public static let projectStorage = "   114"
+
+    /// Where Project 2007 (MPP12) and Project 2000–2003 (MPP9) keep the
+    /// project. They share MPP14's block layout, so only the storage name and
+    /// the Props keys that hold the field maps move.
+    public static let mpp12Storage = "   112"
+    public static let mpp9Storage = "   19"
+
+    /// The second storage (views, tables, filters) per format. `   214` in
+    /// MPP14, `   212` in MPP12 and `   29` in MPP9.
+    public static let mpp14ViewStorage = "   214"
+    public static let mpp12ViewStorage = "   212"
+    public static let mpp9ViewStorage = "   29"
+
+    /// Field map keys in the project Props stream for MPP12 and MPP9.
+    /// MPP14 keeps them in each table's own `Props` instead.
+    public enum LegacyPropsKey {
+        public static let taskFieldMap: UInt32 = 0x0300_0014
+        public static let resourceFieldMap: UInt32 = 0x0300_0015
+        public static let calendarFieldMap: UInt32 = 0x0300_0016
+        public static let assignmentFieldMap: UInt32 = 0x0300_0017
+        public static let relationFieldMap: UInt32 = 0x0300_0018
+        public static let outlineCodeFieldMap: UInt32 = 0x0300_0019
+    }
 
     /// Read only, from files written before `AppProperty`: the outline columns, comma-separated.
     public static let viewColumnsStream = "ProjectsColumns"
@@ -893,27 +1023,57 @@ public enum MPP {
         public var entries: [(uid: Int, offset: Int, field: UInt32, fieldClass: UInt16)]
     }
 
-    public static func parseVarMeta(_ data: [UInt8]) -> VarMeta {
+    public static func parseVarMeta(_ data: [UInt8],
+                                    legacyFields: [UInt8: UInt32]? = nil) -> VarMeta {
         let r = BinaryReader(data)
         let count = r.u32(at: 8) ?? 0
         var table: [Int: [UInt32: Int]] = [:]
         var entries: [(Int, Int, UInt32, UInt16)] = []
+        // MPP12 and MPP14 entries are 12 bytes, MPP9's are 8: `u32` with the
+        // uid in the low word and a one-byte field id in the high byte, then
+        // the Var2Data offset. The stream's own length says which.
+        let remaining = data.count >= 24 ? data.count - 24 : 0
+        let entrySize = count > 0 && remaining == count * 8 ? 8 : 12
         var pos = 24
         for _ in 0..<count {
-            guard data.count - pos >= 12 else { break }
-            guard let uid = r.u32(at: pos), let off = r.u32(at: pos + 4),
-                  let lo = r.u16(at: pos + 8), let hi = r.u16(at: pos + 10) else { break }
-            pos += 12
+            guard data.count - pos >= entrySize else { break }
+            let uid: Int
+            let off: Int
+            let lo: UInt32
+            let hi: UInt16
+            if entrySize == 8 {
+                guard let packed = r.u32(at: pos), let o = r.u32(at: pos + 4) else { break }
+                uid = Int(packed & 0xFFFF)
+                let legacy = UInt8(truncatingIfNeeded: packed >> 24)
+                lo = legacyFields?[legacy] ?? 0xFFFF
+                hi = 0
+                off = Int(o)
+            } else {
+                guard let u = r.u32(at: pos), let o = r.u32(at: pos + 4),
+                      let l = r.u16(at: pos + 8), let h = r.u16(at: pos + 10) else { break }
+                uid = Int(u)
+                off = Int(o)
+                lo = UInt32(l)
+                hi = h
+            }
+            pos += entrySize
             // The table is keyed by the **low** word alone — the native field id
             // that the field map also publishes and that all lookups use. The
             // high word is the entity-class prefix (0x0B40 task, 0x0C40 resource,
             // 0x0F40 assignment), which is carried alongside rather than mixed
             // into the key; folding it in makes every lookup miss.
-            let field = (UInt32(hi) << 16) | UInt32(lo)
-            table[Int(uid), default: [:]][UInt32(lo)] = Int(off)
-            entries.append((Int(uid), Int(off), field, hi))
+            let field = (UInt32(hi) << 16) | lo
+            table[uid, default: [:]][lo] = off
+            entries.append((uid, off, field, hi))
         }
         return VarMeta(header: Array(data.prefix(24)), table: table, entries: entries)
+    }
+
+    /// The FixedMeta item size in an MPP12/MPP9 table: eight bytes of flags and
+    /// data offset, then one bit per field map entry. (MPP14's own item size
+    /// is found from the stream because Fixed2Meta moves the later bits.)
+    public static func legacyMetaItemSize(entryCount: Int) -> Int {
+        8 + max(1, (entryCount + 7) / 8)
     }
 
     public static func readVar(_ data: [UInt8], offset: Int) -> [UInt8] {
@@ -994,14 +1154,64 @@ public enum MPP {
         if let idx = s.firstIndex(of: "\0") { return String(s[s.startIndex..<idx]) }
         return s
     }
+
+    // MARK: - Resource pool link
+
+    /// The sharer's link to its resource pool as Props key 37748747 holds it:
+    /// an 18-byte header, the 8.3 file name's length and bytes, a 34-byte
+    /// header whose first dword is Project's pool action (1 pool takes
+    /// precedence, 2 sharers take precedence), then the full path as UTF-16.
+    /// Project only uses the 8.3 name on systems without long file names; the
+    /// UTF-16 path after the header is the one it opens.
+    public static func decodeResourcePoolLink(_ data: [UInt8]) -> SharingLink? {
+        guard data.count >= 22 else { return nil }
+        let reader = BinaryReader(data)
+        guard let nameLength = reader.u32(at: 18),
+              Int(nameLength) <= data.count - 22 else { return nil }
+        let header = 22 + Int(nameLength)
+        guard header + 34 < data.count else { return nil }
+        let path = decodeUnicode(Array(data[(header + 34)...]))
+        guard !path.isEmpty else { return nil }
+        let action = reader.u32(at: header) ?? 1
+        return SharingLink(path: path, precedence: action == 2 ? .sharer : .pool)
+    }
+
+    public static func encodeResourcePoolLink(_ link: SharingLink) -> [UInt8] {
+        let name = eightThreeName(link.path)
+        var header = [UInt8](repeating: 0, count: 34)
+        var action = BinaryWriter()
+        action.u32(link.precedence == .pool ? 1 : 2)
+        header.replaceSubrange(0..<4, with: action.bytes)
+
+        var writer = BinaryWriter()
+        writer.append([UInt8](repeating: 0, count: 18))
+        writer.u32(UInt32(name.count))
+        writer.append(name)
+        writer.append(header)
+        writer.append(encodeUnicode(link.path))
+        return writer.bytes
+    }
+
+    /// The `POOL.MPP` form of a path's last component, for the short-name slot
+    /// a pre-long-file-name Project read. Non-ASCII bytes become `_`.
+    private static func eightThreeName(_ path: String) -> [UInt8] {
+        let last = path.split(whereSeparator: { $0 == "\\" || $0 == "/" || $0 == ":" })
+            .last.map(String.init) ?? "POOL.MPP"
+        let pieces = last.split(separator: ".", omittingEmptySubsequences: false)
+        let stem = String(pieces.first ?? "POOL")
+        let suffix = pieces.count > 1 ? String(pieces[1]) : "MPP"
+        var name = String(stem.prefix(8)).uppercased()
+        if !suffix.isEmpty { name += "." + String(suffix.prefix(3)).uppercased() }
+        return name.utf8.map { $0 < 0x80 ? $0 : 0x5F }
+    }
 }
 
 public enum MPPError: Error, CustomStringConvertible {
     case notAnMPPFile(String)
     case malformed(String)
     case unsupported(String)
-    /// A Project file from before Project 2010, in a format not read here:
-    /// `MPP12` (Project 2007), `MPP9` (Project 2000–2003) or `MPP8` (Project 98).
+    /// A Project file from before Project 2000, in a format not read here:
+    /// `MPP8` (Project 98). MPP9 and MPP12 are read by `MPP14File`.
     case olderFormat(String)
     /// The project cannot be written as given.
     case invalidProject(String)
@@ -1016,10 +1226,10 @@ public enum MPPError: Error, CustomStringConvertible {
         switch self {
         case .invalidProject(let detail): return "invalid project: \(detail)"
         case .template(let detail): return "unusable template: \(detail)"
-        case .notAnMPPFile(let detail): return "not an MPP14 project file: \(detail)"
+        case .notAnMPPFile(let detail): return "not a Microsoft Project file: \(detail)"
         case .malformed(let detail): return "malformed MPP data: \(detail)"
         case .unsupported(let detail): return "unsupported: \(detail)"
-        case .olderFormat(let version): return "saved by \(version), an older format than Project 2010"
+        case .olderFormat(let version): return "saved by \(version), an older format than Project 2000"
         case .passwordProtected: return "protected with a password"
         case .wrongPassword: return "the password is not right"
         }

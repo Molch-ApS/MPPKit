@@ -3,6 +3,77 @@
 Each release is also on [GitHub](https://github.com/Molch-ApS/MPPKit/releases),
 with every pull request in it. Releases before 0.6.0 are described only there.
 
+## 0.12.0
+
+### Added
+
+- Shared resource pools (roadmap #1146 phase 3): a sharer plan's link to its
+  pool — the pool's path and whether the pool or the sharer takes precedence —
+  is read and written from MPP14 (`Project.sharingLink`, `SharingLink`).
+  `Project.sharingResources(from:precedence:)` matches a sharer's resources to
+  the pool's by name, moves the sharer's assignments onto the pool's resource
+  ids and settles a resource both define by the chosen precedence, and
+  `Project.poolLoad(sharers:)` adds every sharer's work against each pool
+  resource, so over-allocation across plans shows.
+- MSPDI writes the sharing link in MPPKit's own `SharingLink` element. Project
+  XML has no element for a resource pool, so Project ignores it; the link is
+  kept when MPPKit writes and reads its own XML, and lives in the `.mpp`
+  otherwise.
+- Reading Project 2007 (MPP12) and Project 2000–2003 (MPP9) files through the
+  same `MPP14File` entry point (#29, roadmap #1146 phase 4): the dialect is
+  chosen from the project storage, and tasks, resources, assignments,
+  calendars, links and the project's properties come into the same model.
+  MPP12's fixed blocks and field maps follow MPP14's; MPP9 numbers its var-data
+  fields on its own. Baselines, outline-code definitions and some of MPP9's
+  per-day calendar edits are not read yet, and writing stays MPP14. Checked
+  against the MPP12/MPP9 files and their MPP14 equivalents in `Corpus/`.
+- Subprojects and links between projects (#28, #29, roadmap #1146 phase 3):
+  `ProjectTask.subproject` holds an inserted subproject's file, read-only and
+  linked flags, and for an external task its ID and unique ID in the other
+  plan, with Project's unique-ID offset kept for expanding it. MPP14 reads and
+  writes these through `Props`' subproject directory and the task's external
+  and read-only bits; MSPDI reads and writes the `IsSubproject`,
+  `IsSubprojectReadOnly`, `SubprojectName`, `ExternalTask`,
+  `ExternalTaskProject`, `CrossProject` and `CrossProjectName` elements.
+  `Project.expandingSubprojects(loader:)` puts each linked subproject's tasks
+  and links under its insertion task with Project's UID remapping for viewing
+  and scheduling. Checked on MPXJ's `mpp14subproject.mpp` and with a master,
+  two subprojects and a cross-project link built in Project through COM.
+- Recurring tasks (#28, roadmap #1146): `ProjectTask.recurrence` reads
+  Project's own pattern from an `.mpp` (the 76-byte recurring data, checked
+  byte for byte against the plan Project saved in `Corpus/mpp14recurring.mpp`)
+  and from MSPDI's `RecurringData` element, and writes it back unchanged.
+  `Project.addRecurringTask(name:duration:pattern:)` makes the summary and its
+  occurrences, and `Project.setRecurrence(_:of:)` edits the pattern and
+  regenerates them as Project does: a non-working nominal day moves to the
+  next working moment while its start-no-earlier-than stays on the nominal
+  day, and the daily working-days-only form counts working days on the
+  project calendar. `RecurringTaskTests` checks every pattern against the
+  Project-saved plan.
+- Resource calendars in every calculation, as Project uses them (#685,
+  roadmap #1146): a task's work is laid out on its resources' calendars,
+  within its own calendar where it has one, so leave and part-time weeks move
+  the finish while the duration stays. A task's "Scheduling ignores resource
+  calendars" flag is read and written and makes it follow its own calendar,
+  and resource load and levelling count each assignment's work against the
+  resource's working time that day. A fixed-duration task's span is counted in
+  its own calendar, so a resource's leave changes when its work is done, not
+  the task's finish. Tests in `Tests/MPP14Tests/ResourceCalendarTests.swift`
+  and, against Project's own plans,
+  `Tests/MPP14Tests/ResourceCalendarOracleTests.swift`.
+
+### Fixed
+
+- Constraints on a summary task follow Project: a Start No Earlier Than moves
+  every task under it, and a Finish No Later Than caps their late dates (the
+  overlap shows as negative slack) without moving their early dates. Project
+  rejects the other constraint types on a summary, so only those two apply.
+  Must Start On and Must Finish On now hold their exact date against a link,
+  as the No Later Than constraints do, and with "Tasks will always honor
+  their constraint dates" off the links win.
+  `Project.constraintConflicts` gives each conflict's task, constraint and the
+  date the links wanted, for the apps to warn with (#685, roadmap #1146).
+
 ## 0.11.0
 
 ### Added

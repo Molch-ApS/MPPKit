@@ -14,7 +14,7 @@ import MPPModel
 import MPP14
 import MPPKit
 
-// mppdump — reverse-engineering and inspection tool for MPP14 files.
+// mppdump — reverse-engineering and inspection tool for Microsoft Project files.
 //
 // The container tree, Props dump and field-map dump are what make a new Project
 // vintage tractable: they show the field map, record counts and item sizes the
@@ -632,15 +632,21 @@ case "json":
         ["uid": t.uid, "id": t.rowID, "name": t.name, "outlineLevel": t.outlineLevel, "parentUID": t.parentUID,
          "start": iso(t.start), "finish": iso(t.finish), "durationDays": t.durationDays,
          "durationUnits": t.durationUnits, "estimated": t.estimated, "summary": t.summary,
-         "milestone": t.milestone, "manual": t.manual, "calendar": t.calendar ?? NSNull(),
-         "notes": t.notes, "wbs": t.wbs ?? NSNull(), "constraint": t.constraint ?? NSNull(),
+         "milestone": t.milestone, "manual": t.manual, "calendar": orNull(t.calendar),
+         "notes": t.notes, "wbs": orNull(t.wbs), "constraint": orNull(t.constraint),
          "constraintDate": iso(t.constraintDate), "deadline": iso(t.deadline),
          "percentComplete": t.percentComplete, "actualStart": iso(t.actualStart),
          "actualFinish": iso(t.actualFinish), "workHours": t.workHours, "priority": t.priority,
          "taskType": t.taskType, "effortDriven": t.effortDriven, "created": iso(t.created),
          "text": keyed(t.text) { $0 }, "outlineCodes": keyed(t.outlineCodes) { $0 }, "numbers": keyed(t.numbers) { $0 },
          "dates": keyed(t.dateFields) { iso($0) }, "flags": keyed(t.flags) { $0 },
-         "baselines": baselines(t.baselines)]
+         "baselines": baselines(t.baselines),
+         "subproject": t.subproject.map { sp -> [String: Any] in
+             ["file": sp.file, "readOnly": sp.readOnly, "linked": sp.linked,
+              "external": sp.external, "taskID": sp.taskID ?? NSNull(),
+              "taskUniqueID": sp.taskUniqueID ?? NSNull(),
+              "uniqueIDOffset": sp.uniqueIDOffset ?? NSNull()]
+         } ?? NSNull()]
     }
     let resources: [[String: Any]] = project.resources.map { r in
         ["uid": r.uid, "id": r.rowID, "name": r.name, "initials": r.initials, "email": r.email,
@@ -678,4 +684,10 @@ case "json":
 
 default:
     fail("unknown command: \(command)")
+}
+
+/// An optional as a JSON value: the value, or null.
+func orNull<T>(_ value: T?) -> Any {
+    guard let value else { return NSNull() }
+    return value
 }
