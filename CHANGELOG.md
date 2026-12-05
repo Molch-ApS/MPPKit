@@ -3,6 +3,12 @@
 Each release is also on [GitHub](https://github.com/Molch-ApS/MPPKit/releases),
 with every pull request in it. Releases before 0.6.0 are described only there.
 
+## 0.13.1
+
+### Fixed
+
+- Project XML calendars keep a day only the old WeekDay layout has: a legacy exception is left out only when a modern exception starts on the same day (0.13.0 dropped them all when any modern one was there).
+
 ## 0.13.0
 
 ### Added
