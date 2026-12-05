@@ -484,7 +484,11 @@ public enum MSPDI {
             for e in c.child("Exceptions")?.children("Exception") ?? [] {
                 if let x = exception(from: e) { modern.append(x) }
             }
-            cal.exceptions = modern.isEmpty ? legacy : modern
+            // Project 2007 and later write the same days in Exceptions as well;
+            // a legacy WeekDay exception is left out only when a modern one
+            // starts on its day, so a day only the old layout has is kept.
+            let modernStarts = Set(modern.map(\.start))
+            cal.exceptions = legacy.filter { !modernStarts.contains($0.start) } + modern
             for w in c.child("WorkWeeks")?.children("WorkWeek") ?? [] {
                 guard let period = w.child("TimePeriod"),
                       let from = period["FromDate"].flatMap(parseDate),
