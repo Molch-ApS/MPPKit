@@ -58,7 +58,9 @@ public struct WorkingTime: Sendable {
         // 60,000); past it the rest are left out rather than take minutes and
         // gigabytes.
         var budget = Self.exceptionDayLimit
-        for x in cal.exceptions {
+        // Recurring exceptions and named work weeks are applied as the days
+        // they actually cover, as Project does.
+        for x in cal.expandedExceptions {
             let first = MPPTime.dayNumber(x.start), last = MPPTime.dayNumber(x.lastDay)
             guard first <= last else { continue }
             guard last - first < budget else { break }

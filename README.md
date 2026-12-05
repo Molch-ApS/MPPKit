@@ -76,7 +76,7 @@ Swift Package Manager:
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/Molch-ApS/MPPKit.git", from: "0.12.0"),
+    .package(url: "https://github.com/Molch-ApS/MPPKit.git", from: "0.13.0"),
 ],
 targets: [
     .target(name: "MyApp", dependencies: ["MPPKit"]),
@@ -153,7 +153,9 @@ Read and written:
   table, their own calendars and Text1–30, Number1–20, Date1–10, Flag1–20;
   assignments with units, work and progress;
 - calendars: Standard edits, holidays and exceptions with their own working
-  hours, any number of base calendars;
+  hours, recurring exceptions (daily, weekly, monthly or yearly, with their
+  range) and named work weeks with their own week, any number of base
+  calendars;
 - recurring tasks: the pattern Project keeps on the summary (daily, weekly,
   monthly or yearly, its interval, days, start/end or count), and the
   occurrences it makes. `Project.addRecurringTask(name:duration:pattern:)`

@@ -513,12 +513,17 @@ public struct CalendarException: Equatable, Sendable {
     /// Working hours on these days, as `startMinute...endMinute` ranges; empty
     /// for a non-working exception (a holiday).
     public var working: [ClosedRange<Int>] = []
+    /// Project's recurrence pattern, when the exception repeats inside its
+    /// range rather than covering every day from `start` to `finish`.
+    public var recurrence: CalendarRecurrence?
 
-    public init(start: Date, finish: Date? = nil, name: String = "", working: [ClosedRange<Int>] = []) {
+    public init(start: Date, finish: Date? = nil, name: String = "", working: [ClosedRange<Int>] = [],
+                recurrence: CalendarRecurrence? = nil) {
         self.start = start
         self.finish = finish
         self.name = name
         self.working = working
+        self.recurrence = recurrence
     }
 
     /// A holiday rather than changed working hours.
@@ -553,6 +558,9 @@ public struct ProjectCalendar: Equatable, Sendable {
     /// The holiday sets the calendar follows. Their days are written into
     /// `exceptions` (see `syncHolidays`).
     public var holidays: [HolidaySelection] = []
+    /// Named work weeks: a date range in which this calendar follows another
+    /// week. They override the normal week but not an exception on a day.
+    public var workWeeks: [CalendarWorkWeek] = []
 
     public init(name: String = "Standard",
                 week: [Int: [ClosedRange<Int>]?] = [:],

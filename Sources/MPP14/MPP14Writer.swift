@@ -2531,8 +2531,9 @@ private struct CalendarBuild {
         }
         // The Standard calendar's own definition.
         if let std = project.calendar,
-           !(std.week.isEmpty && std.exceptions.isEmpty && table.payload(uid: stdUID, field: MPP.CalendarVar.data) == nil) {
-            define(uid: stdUID, week: std.week, exceptions: std.exceptions)
+           !(std.week.isEmpty && std.exceptions.isEmpty && std.workWeeks.isEmpty
+             && table.payload(uid: stdUID, field: MPP.CalendarVar.data) == nil) {
+            define(uid: stdUID, week: std.week, exceptions: std.exceptions, workWeeks: std.workWeeks)
         }
         // Additional base calendars. A file saved over itself already has them:
         // each is matched by its uid, which is what tasks and resources refer
@@ -2549,9 +2550,10 @@ private struct CalendarBuild {
                     if uidByName[baseNames[cal.uid] ?? ""] == cal.uid { uidByName[baseNames[cal.uid] ?? ""] = nil }
                 }
                 if !cal.name.isEmpty { uidByName[cal.name] = cal.uid }
-                if !(cal.week.isEmpty && cal.exceptions.isEmpty
+                if !(cal.week.isEmpty && cal.exceptions.isEmpty && cal.workWeeks.isEmpty
                      && table.payload(uid: cal.uid, field: MPP.CalendarVar.data) == nil) {
-                    define(uid: cal.uid, week: cal.week, exceptions: cal.exceptions)
+                    define(uid: cal.uid, week: cal.week, exceptions: cal.exceptions,
+                           workWeeks: cal.workWeeks)
                 }
                 continue
             }
@@ -2561,9 +2563,10 @@ private struct CalendarBuild {
             }
             if let uid = uidByName[cal.name] {
                 // Standard's definition is the project calendar's, set above.
-                if uid != stdUID, !(cal.week.isEmpty && cal.exceptions.isEmpty
+                if uid != stdUID, !(cal.week.isEmpty && cal.exceptions.isEmpty && cal.workWeeks.isEmpty
                                     && table.payload(uid: uid, field: MPP.CalendarVar.data) == nil) {
-                    define(uid: uid, week: cal.week, exceptions: cal.exceptions)
+                    define(uid: uid, week: cal.week, exceptions: cal.exceptions,
+                           workWeeks: cal.workWeeks)
                 }
                 continue
             }
@@ -2579,8 +2582,10 @@ private struct CalendarBuild {
             row.rec2 = rec2
             rows.append(row)
             vars.append((uid, MPP.CalendarVar.name, MPP.encodeUnicode(cal.name)))
-            if !cal.week.isEmpty || !cal.exceptions.isEmpty {
-                vars.append((uid, MPP.CalendarVar.data, CalendarData.build(week: cal.week, exceptions: cal.exceptions)))
+            if !cal.week.isEmpty || !cal.exceptions.isEmpty || !cal.workWeeks.isEmpty {
+                vars.append((uid, MPP.CalendarVar.data,
+                             CalendarData.build(week: cal.week, exceptions: cal.exceptions,
+                                                workWeeks: cal.workWeeks)))
             }
             patchMeta(uid: uid)
         }
@@ -2597,13 +2602,16 @@ private struct CalendarBuild {
 
     /// A base calendar's definition: the file's own bytes while they say
     /// the same, else a new blob.
-    mutating func define(uid: Int, week: [Int: [ClosedRange<Int>]?], exceptions: [CalendarException]) {
+    mutating func define(uid: Int, week: [Int: [ClosedRange<Int>]?],
+                         exceptions: [CalendarException],
+                         workWeeks: [CalendarWorkWeek] = []) {
         if let was = table.payload(uid: uid, field: MPP.CalendarVar.data),
            vars.contains(where: { $0.uid == uid && $0.field == MPP.CalendarVar.data && $0.payload == was }) {
             let read = CalendarData.parse(was)
-            if read.week == week && read.exceptions == exceptions { return }
+            if read.week == week && read.exceptions == exceptions
+                && read.workWeeks == workWeeks { return }
         }
-        setData(uid: uid, CalendarData.build(week: week, exceptions: exceptions))
+        setData(uid: uid, CalendarData.build(week: week, exceptions: exceptions, workWeeks: workWeeks))
     }
 
     mutating func setData(uid: Int, _ blob: [UInt8]) {
@@ -2654,10 +2662,12 @@ private struct CalendarBuild {
             var data = read ? table.payload(uid: cal.uid, field: MPP.CalendarVar.data) : nil
             if let d = data {
                 let was = CalendarData.parse(d)
-                if was.week != cal.week || was.exceptions != cal.exceptions { data = nil }
+                if was.week != cal.week || was.exceptions != cal.exceptions
+                    || was.workWeeks != cal.workWeeks { data = nil }
             }
-            if data == nil, !cal.week.isEmpty || !cal.exceptions.isEmpty {
-                data = CalendarData.build(week: cal.week, exceptions: cal.exceptions)
+            if data == nil, !cal.week.isEmpty || !cal.exceptions.isEmpty || !cal.workWeeks.isEmpty {
+                data = CalendarData.build(week: cal.week, exceptions: cal.exceptions,
+                                          workWeeks: cal.workWeeks)
             }
             if let name { vars.append((uid, MPP.CalendarVar.name, name)) }
             if let data { vars.append((uid, MPP.CalendarVar.data, data)) }

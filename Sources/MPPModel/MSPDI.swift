@@ -22,11 +22,11 @@ import Foundation
 /// that do not read `.mpp`.
 ///
 /// Written and read: project settings, base calendars (week, exceptions with
-/// their working hours), tasks (outline, duration and its units, constraints,
-/// deadline, manual scheduling, progress, Display on Timeline, notes,
-/// Text1–Text30, baseline 0–10), links (type, lag and its units, cross-project
-/// predecessors), inserted subprojects and external tasks, resources, and
-/// assignments.
+/// their working hours and recurrence, named work weeks), tasks (outline,
+/// duration and its units, constraints, deadline, manual scheduling, progress,
+/// Display on Timeline, notes, Text1–Text30, baseline 0–10), links (type, lag
+/// and its units, cross-project predecessors), inserted subprojects and
+/// external tasks, resources, and assignments.
 public enum MSPDI {
     // MARK: Writing
 
@@ -304,21 +304,88 @@ public enum MSPDI {
             x.open("Exceptions")
             for e in cal.exceptions {
                 x.open("Exception")
-                x.leaf("EnteredByOccurrences", "0")
+                x.leaf("EnteredByOccurrences", e.recurrence == nil ? "0" : "1")
                 x.open("TimePeriod")
                 x.leaf("FromDate", date(e.start))
                 x.leaf("ToDate", date(e.lastDay.addingTimeInterval(86_340)))
                 x.close("TimePeriod")
-                x.leaf("Occurrences", "1")
+                x.leaf("Occurrences", "\(e.recurrence?.occurrences ?? 1)")
                 x.leaf("Name", e.name)
-                x.leaf("Type", "1")
+                if let r = e.recurrence {
+                    writeRecurrence(r, to: &x)
+                } else {
+                    x.leaf("Type", "1")
+                }
                 x.leaf("DayWorking", e.isNonWorking ? "0" : "1")
                 if !e.isNonWorking { writeTimes(e.working, to: &x) }
                 x.close("Exception")
             }
             x.close("Exceptions")
         }
+        if !cal.workWeeks.isEmpty {
+            x.open("WorkWeeks")
+            for w in cal.workWeeks {
+                x.open("WorkWeek")
+                x.leaf("Name", w.name)
+                x.open("TimePeriod")
+                x.leaf("FromDate", date(w.start))
+                x.leaf("ToDate", date(w.finish.addingTimeInterval(86_340)))
+                x.close("TimePeriod")
+                x.open("WeekDays")
+                for day in 1...7 {
+                    let ranges = w.week[day].map { $0 ?? [] } ?? cal.workingRanges(weekday: day)
+                    x.open("WeekDay")
+                    x.leaf("DayType", "\(day)")
+                    x.leaf("DayWorking", ranges.isEmpty ? "0" : "1")
+                    if !ranges.isEmpty { writeTimes(ranges, to: &x) }
+                    x.close("WeekDay")
+                }
+                x.close("WeekDays")
+                x.close("WorkWeek")
+            }
+            x.close("WorkWeeks")
+        }
         x.close("Calendar")
+    }
+
+    /// Project's recurrence fields, whose numbers are the ones its XML schema
+    /// documents: Type 7 daily every Period days, 6 weekly, 5 monthly
+    /// relative, 4 monthly absolute, 3 yearly relative, 2 yearly absolute;
+    /// Month is 0-based, MonthItem is 3 Sunday ... 9 Saturday, MonthPosition is
+    /// 0 first ... 4 last and DaysOfWeek is a Sunday-first bit field.
+    private static func writeRecurrence(_ r: CalendarRecurrence, to x: inout XMLOut) {
+        switch r.frequency {
+        case .daily:
+            x.leaf("Type", "7")
+            x.leaf("Period", "\(max(1, r.interval))")
+        case .weekly:
+            x.leaf("Type", "6")
+            x.leaf("Period", "\(max(1, r.interval))")
+            var mask = 0
+            for day in r.weeklyDays where (1...7).contains(day) { mask |= 1 << (day - 1) }
+            x.leaf("DaysOfWeek", "\(mask)")
+        case .monthly:
+            if r.relative {
+                x.leaf("Type", "5")
+                x.leaf("Period", "\(max(1, r.interval))")
+                x.leaf("MonthItem", "\((r.dayOfWeek ?? 2) + 2)")
+                x.leaf("MonthPosition", "\(max(0, r.dayNumber - 1))")
+            } else {
+                x.leaf("Type", "4")
+                x.leaf("Period", "\(max(1, r.interval))")
+                x.leaf("MonthDay", "\(r.dayNumber)")
+            }
+        case .yearly:
+            x.leaf("Month", "\(min(max(1, r.monthNumber ?? 1), 12) - 1)")
+            if r.relative {
+                x.leaf("Type", "3")
+                x.leaf("MonthItem", "\((r.dayOfWeek ?? 2) + 2)")
+                x.leaf("MonthPosition", "\(max(0, r.dayNumber - 1))")
+            } else {
+                x.leaf("Type", "2")
+                x.leaf("MonthDay", "\(r.dayNumber)")
+            }
+        }
     }
 
     private static func writeTimes(_ ranges: [ClosedRange<Int>], to x: inout XMLOut) {
@@ -400,18 +467,43 @@ public enum MSPDI {
         for c in tree.child("Calendars")?.children("Calendar") ?? [] {
             guard c["IsBaseCalendar"] == "1", let uid = c["UID"].flatMap(Int.init) else { continue }
             var cal = ProjectCalendar(name: c["Name"] ?? "Calendar \(uid)")
+            var legacy: [CalendarException] = []
             for d in c.child("WeekDays")?.children("WeekDay") ?? [] {
                 guard let type = d["DayType"].flatMap(Int.init) else { continue }
                 if type == 0 {
-                    // Type 0 is an exception in Project 2003's layout.
-                    if let e = exception(from: d) { cal.exceptions.append(e) }
+                    // Type 0 is an exception in Project 2003's layout. Project
+                    // 2007 and later write the same days in Exceptions as
+                    // well; the modern list wins then, so they are not doubled.
+                    if let e = exception(from: d) { legacy.append(e) }
                     continue
                 }
                 let times = workingTimes(d)
                 cal.week[type] = d["DayWorking"] == "1" && !times.isEmpty ? times : .some(nil)
             }
+            var modern: [CalendarException] = []
             for e in c.child("Exceptions")?.children("Exception") ?? [] {
-                if let x = exception(from: e) { cal.exceptions.append(x) }
+                if let x = exception(from: e) { modern.append(x) }
+            }
+            cal.exceptions = modern.isEmpty ? legacy : modern
+            for w in c.child("WorkWeeks")?.children("WorkWeek") ?? [] {
+                guard let period = w.child("TimePeriod"),
+                      let from = period["FromDate"].flatMap(parseDate),
+                      let to = period["ToDate"].flatMap(parseDate) else { continue }
+                var week: [Int: [ClosedRange<Int>]?] = [:]
+                for d in w.child("WeekDays")?.children("WeekDay") ?? [] {
+                    guard let type = d["DayType"].flatMap(Int.init), (1...7).contains(type) else { continue }
+                    let times = workingTimes(d)
+                    week[type] = d["DayWorking"] == "1" && !times.isEmpty ? times : .some(nil)
+                    // A day equal to the calendar's normal week carries no
+                    // change; leave it unset as the MPP14 blob does.
+                    let entry: [ClosedRange<Int>]? = week[type] ?? nil
+                    if (entry ?? []) == cal.workingRanges(weekday: type) {
+                        week.removeValue(forKey: type)
+                    }
+                }
+                cal.workWeeks.append(CalendarWorkWeek(
+                    name: w["Name"] ?? "",
+                    start: MPPTime.startOfDay(from), finish: MPPTime.startOfDay(to), week: week))
             }
             calendarNames[uid] = cal.name
             if uid == projectCalendarUID { p.calendar = cal } else { p.calendars.append(cal) }
@@ -585,7 +677,51 @@ public enum MSPDI {
               let to = period["ToDate"].flatMap(parseDate) else { return nil }
         let first = MPPTime.startOfDay(from), last = MPPTime.startOfDay(to)
         let hours = node["DayWorking"] == "1" ? workingTimes(node) : []
-        return CalendarException(start: first, finish: last == first ? nil : last, name: node["Name"] ?? "", working: hours)
+        return CalendarException(start: first, finish: last == first ? nil : last, name: node["Name"] ?? "",
+                                 working: hours, recurrence: recurrence(from: node))
+    }
+
+    /// The recurrence numbers Project's XML writes; see `writeRecurrence`.
+    /// Type 1 is an everyday range and therefore has no pattern.
+    private static func recurrence(from node: XMLTree) -> CalendarRecurrence? {
+        guard let type = node["Type"].flatMap(Int.init), type != 1 else { return nil }
+        let occurrences = max(1, node["Occurrences"].flatMap(Int.init) ?? 1)
+        let period = max(1, node["Period"].flatMap(Int.init) ?? 1)
+        switch type {
+        case 7:
+            return CalendarRecurrence(frequency: .daily, interval: period, occurrences: occurrences)
+        case 6:
+            let mask = node["DaysOfWeek"].flatMap(Int.init) ?? 0
+            let days = Set((0..<7).filter { mask & (1 << $0) != 0 }.map { $0 + 1 })
+            return CalendarRecurrence(frequency: .weekly, interval: period,
+                                      occurrences: occurrences, weeklyDays: days)
+        case 5:
+            let weekday = (node["MonthItem"].flatMap(Int.init) ?? 4) - 2
+            let ordinal = (node["MonthPosition"].flatMap(Int.init) ?? 0) + 1
+            guard (1...7).contains(weekday) else { return nil }
+            return CalendarRecurrence(frequency: .monthly, interval: period,
+                                      occurrences: occurrences, relative: true,
+                                      dayNumber: ordinal, dayOfWeek: weekday)
+        case 4:
+            let day = node["MonthDay"].flatMap(Int.init) ?? 1
+            return CalendarRecurrence(frequency: .monthly, interval: period,
+                                      occurrences: occurrences, dayNumber: day)
+        case 3:
+            let weekday = (node["MonthItem"].flatMap(Int.init) ?? 4) - 2
+            let ordinal = (node["MonthPosition"].flatMap(Int.init) ?? 0) + 1
+            let month = (node["Month"].flatMap(Int.init) ?? 0) + 1
+            guard (1...7).contains(weekday) else { return nil }
+            return CalendarRecurrence(frequency: .yearly, occurrences: occurrences,
+                                      relative: true, dayNumber: ordinal,
+                                      dayOfWeek: weekday, monthNumber: month)
+        case 2:
+            let month = (node["Month"].flatMap(Int.init) ?? 0) + 1
+            let day = node["MonthDay"].flatMap(Int.init) ?? 1
+            return CalendarRecurrence(frequency: .yearly, occurrences: occurrences,
+                                      dayNumber: day, monthNumber: month)
+        default:
+            return nil
+        }
     }
 
     // MARK: Values

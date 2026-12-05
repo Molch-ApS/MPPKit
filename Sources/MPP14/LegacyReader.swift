@@ -482,6 +482,7 @@ struct LegacyReader {
                 let decoded = Self.calendarData(blob, legacy: isMPP9)
                 cal.week = decoded.week
                 cal.exceptions = decoded.exceptions
+                cal.workWeeks = decoded.workWeeks
             }
             if rec.base == nil && rec.resource == nil {
                 out.names[uid] = cal.name

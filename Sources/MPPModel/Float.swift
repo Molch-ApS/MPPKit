@@ -89,8 +89,9 @@ extension Project {
         var out = own
         out.week = base.week
         for (weekday, ranges) in own.week { out.week[weekday] = ranges }
-        // Later exceptions win a day: the resource's own over its base's.
+        // Later exceptions and work weeks win: the resource's own over its base's.
         out.exceptions = base.exceptions + own.exceptions
+        out.workWeeks = base.workWeeks + own.workWeeks
         return out
     }
 
@@ -105,7 +106,8 @@ extension Project {
             let cal = resolvedResourceCalendar(own)
             // The same days as the project calendar: nothing to tell apart.
             if (1...7).allSatisfy({ cal.workingRanges(weekday: $0) == projectCalendar.workingRanges(weekday: $0) }),
-               cal.exceptions == projectCalendar.exceptions { continue }
+               cal.exceptions == projectCalendar.exceptions,
+               cal.workWeeks == projectCalendar.workWeeks { continue }
             out[r.uid] = WorkingTime(calendar: cal)
         }
         return out

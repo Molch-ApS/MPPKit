@@ -48,7 +48,8 @@ final class MSPDITests: XCTestCase {
         }
         XCTAssertEqual(back.resources.map(\.name), p.resources.map(\.name), file: file, line: line)
         XCTAssertEqual(back.assignments.count, p.assignments.count, file: file, line: line)
-        XCTAssertEqual(back.calendar?.exceptions.count, p.calendar?.exceptions.count, file: file, line: line)
+        XCTAssertEqual(back.calendar?.exceptions, p.calendar?.exceptions, file: file, line: line)
+        XCTAssertEqual(back.calendar?.workWeeks, p.calendar?.workWeeks, file: file, line: line)
         XCTAssertEqual(back.fieldAliases, p.fieldAliases, file: file, line: line)
         // Same plan, same schedule.
         var x = p, y = back
