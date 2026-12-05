@@ -254,7 +254,10 @@ Resource load is computed as Project computes it: `Project.dailyLoad(of:)` and
 `isOverAllocated` flags a resource whose day's work is more than Max Units
 allow. An assignment's work is spread over its working days on its resource's
 calendar and its task's calendar where it has one, flat where the model has no
-contour.
+contour. A task's "Scheduling ignores resource calendars" flag is read and
+written; set, the task follows its own calendar and the resource's days off no
+longer move it. A fixed-duration task's span stays in its own calendar, so a
+resource's leave changes when its work is done, not the task's finish.
 
 Shared resource pools are read and written (`.mpp`; MSPDI has no element for
 one, so MPPKit writes its own and Project ignores it). `Project.sharingLink`

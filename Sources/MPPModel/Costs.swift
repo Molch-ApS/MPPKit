@@ -120,6 +120,7 @@ extension Project {
         else { return false }
         return wt.start == t.start && wt.finish == t.finish && wt.durationDays == t.durationDays
             && wt.percentComplete == t.percentComplete && wt.splits == t.splits && wt.calendar == t.calendar
+            && wt.ignoreResourceCalendars == t.ignoreResourceCalendars
             && wa.units == a.units && wa.overtimeWork == a.overtimeWork && wa.costRateTable == a.costRateTable
             && wr.type == r.type && wr.materialRatePerDay == r.materialRatePerDay
             && wr.costRateTables == r.costRateTables && wr.accrueAt == r.accrueAt

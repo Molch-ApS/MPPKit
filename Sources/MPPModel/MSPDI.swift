@@ -223,6 +223,7 @@ public enum MSPDI {
                 x.close("Baseline")
             }
             x.leaf("Active", t.active ? "1" : "0")
+            if t.ignoreResourceCalendars { x.leaf("IgnoreResourceCalendar", "1") }
             x.close("Task")
         }
         x.close("Tasks")
@@ -428,6 +429,7 @@ public enum MSPDI {
                 task.recurrence = recurrencePattern(r, fallbackStart: task.start, minutesPerDay: p.minutesPerDay)
             }
             task.active = t["Active"].map { $0 == "1" } ?? true
+            task.ignoreResourceCalendars = t["IgnoreResourceCalendar"] == "1"
             task.earlyStart = dateOf(t["EarlyStart"])
             task.earlyFinish = dateOf(t["EarlyFinish"])
             task.levelAssignments = t["LevelAssignments"].map { $0 == "1" } ?? true

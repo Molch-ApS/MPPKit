@@ -227,6 +227,8 @@ public enum MPP {
         /// read (#685).
         public static let active: UInt32 = 1332
         public static let activeCopy: UInt32 = 19
+        /// "Scheduling ignores resource calendars": a meta bit, off by default.
+        public static let ignoreResourceCalendars: UInt32 = 399
         public static let levelingCanSplit: UInt32 = 252
         /// "Level Assignments" (level individually): on by default.
         public static let levelAssignments: UInt32 = 253

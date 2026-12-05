@@ -50,6 +50,17 @@ with every pull request in it. Releases before 0.6.0 are described only there.
   day, and the daily working-days-only form counts working days on the
   project calendar. `RecurringTaskTests` checks every pattern against the
   Project-saved plan.
+- Resource calendars in every calculation, as Project uses them (#685,
+  roadmap #1146): a task's work is laid out on its resources' calendars,
+  within its own calendar where it has one, so leave and part-time weeks move
+  the finish while the duration stays. A task's "Scheduling ignores resource
+  calendars" flag is read and written and makes it follow its own calendar,
+  and resource load and levelling count each assignment's work against the
+  resource's working time that day. A fixed-duration task's span is counted in
+  its own calendar, so a resource's leave changes when its work is done, not
+  the task's finish. Tests in `Tests/MPP14Tests/ResourceCalendarTests.swift`
+  and, against Project's own plans,
+  `Tests/MPP14Tests/ResourceCalendarOracleTests.swift`.
 
 ### Fixed
 

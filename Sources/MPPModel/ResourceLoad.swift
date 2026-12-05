@@ -111,9 +111,9 @@ public extension Project {
     /// Work follows Project: an assignment works at its units for every working
     /// minute on the resource's calendar (and its task's calendar, where the
     /// task has one) until its work is done, so a day off inside a task holds
-    /// no work and a half-day task finishes at noon. The model does not read
-    /// "Ignore Resource Calendars", so resource calendars are always honoured,
-    /// as in Project's default.
+    /// no work and a half-day task finishes at noon. A task whose "Scheduling
+    /// ignores resource calendars" is set works on its own calendar instead,
+    /// so a resource can show work on one of its days off (#685).
     func dailyLoad(of resource: Resource) -> [ResourceLoadDay] {
         timeline(of: resource).days
     }
@@ -265,29 +265,20 @@ private struct ResourceTimeline {
 }
 
 private extension Project {
-    /// The resource's own working time, when its calendar differs from the
-    /// project's: its base calendar's week and exceptions with its own over
-    /// them, as `resourceWorkingTimes()` builds it for the scheduler.
+    /// The resource's own working time: its base calendar's week and
+    /// exceptions with its own over them, as `resourceCalendarTimes()` builds
+    /// it for the scheduler.
     func ownWorkingTime(of resource: Resource) -> WorkingTime? {
         guard let uid = resource.calendarUID,
               let own = resourceCalendars.first(where: { $0.uid == uid }) else { return nil }
         return WorkingTime(calendar: resolvedResourceCalendar(own))
     }
 
-    /// An assignment's working time: the resource's calendar, narrowed by the
-    /// task's own calendar where it has one. The model doesn't read "Ignore
-    /// Resource Calendars", so the resource's calendar always applies.
-    func assignmentTime(_ task: ProjectTask, _ resourceTime: WorkingTime?,
-                        _ taskTimes: (String?) -> WorkingTime) -> WorkingTime {
-        let own = taskTimes(task.calendar)
-        guard let resourceTime else { return own }
-        return task.calendar == nil ? resourceTime : resourceTime.intersecting(own)
-    }
-
     /// Lay the resource's assignments out in time once.
     func timeline(of resource: Resource) -> ResourceTimeline {
         let byUID = Dictionary(tasks.map { ($0.uid, $0) }, uniquingKeysWith: { a, _ in a })
         let taskTimes = taskCalendarTimes()
+        let resourceTimes = resourceCalendarTimes()
         let resourceTime = ownWorkingTime(of: resource)
         let ownTime = resourceTime ?? WorkingTime(calendar: calendar)
         // Material and cost resources carry no work: Project has no load for
@@ -303,7 +294,8 @@ private extension Project {
             guard let task = byUID[a.taskUID], a.units > 0 else { continue }
             guard let start = a.start ?? task.start, let finish = a.finish ?? task.finish,
                   finish > start else { continue }
-            let time = assignmentTime(task, resourceTime, taskTimes)
+            let time = assignmentWorkingTime(task, resource: resource,
+                                             taskTimes: taskTimes, resourceTimes: resourceTimes)
             let segments = workingSegments(time, from: start, to: finish)
             let available = segments.reduce(0.0) { $0 + Double($1.minutes) }
             // The work the file holds, or the work the assignment's days hold

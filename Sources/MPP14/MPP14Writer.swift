@@ -704,6 +704,7 @@ private final class Session {
             // `SubprojectData`) or an external task from it.
             e.bit(F.externalTask, task?.subproject?.external ?? false)
             e.bit(F.subprojectReadOnly, task?.subproject?.readOnly ?? false)
+            e.bit(F.ignoreResourceCalendars, task?.ignoreResourceCalendars ?? false)
 
             let actualTenths = Int.clamped(Double(tenths) * Double(percent) / 100)
             e.u16(F.percentComplete, UInt16(percent))

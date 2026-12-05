@@ -24,12 +24,13 @@ import Foundation
 /// percentage of the predecessor), links on summary tasks (they bind every
 /// task underneath), all eight constraints, deadlines, task calendars with
 /// changed-hours exceptions, resource calendars (a task is worked in its work
-/// resources' calendars, within its own calendar, each resource by its own),
-/// elapsed durations, split tasks (their idle time is kept), milestones,
-/// manually scheduled tasks (left where they are, but given late dates) and
-/// summary roll-up. Progress follows Project: finished work has no float and
-/// holds nothing back; work under way has its late start at its actual start
-/// and holds its predecessors only to where its work has reached.
+/// resources' calendars, within its own calendar, each resource by its own,
+/// unless the task ignores resource calendars), elapsed durations, split tasks
+/// (their idle time is kept), milestones, manually scheduled tasks (left where
+/// they are, but given late dates) and summary roll-up. Progress follows
+/// Project: finished work has no float and holds nothing back; work under way
+/// has its late start at its actual start and holds its predecessors only to
+/// where its work has reached.
 ///
 /// A backward pass then gives every task its late start and finish (and so
 /// slack and the critical path), and as-late-as-possible tasks are moved to
@@ -227,6 +228,11 @@ public enum Scheduler {
                 if task.manual, task.start != nil, task.finish != nil { continue }
 
                 let wt = try time(for: task)
+                // A fixed-duration task's duration is counted in its own
+                // calendar: its resources' calendars decide when the work is
+                // done, not how long the task is (#685).
+                let spanTime = task.taskType == TaskType.fixedDuration.rawValue
+                    ? ownTime(task.calendar) : wt
                 let minutes = durationMinutes(task)
                 let isMilestone = minutes == 0
                 // A gap the shorter task no longer reaches goes.
@@ -298,9 +304,9 @@ public enum Scheduler {
                         span = minutes + task.splitMinutes
                     }
                 }
-                var finish = isMilestone ? start : after(start, span, task, wt)
+                var finish = isMilestone ? start : after(start, span, task, spanTime)
                 if let floor = finishFloor {
-                    let fromFinish = isMilestone ? floor : before(floor, span, task, wt)
+                    let fromFinish = isMilestone ? floor : before(floor, span, task, spanTime)
                     if fromFinish > start {
                         // Driven by its finish: Project keeps the finish at
                         // the exact instant the link or constraint imposes
@@ -333,19 +339,19 @@ public enum Scheduler {
                     }
                     if let cap = startCap, start > cap {
                         start = cap
-                        finish = isMilestone ? cap : after(cap, span, task, wt)
+                        finish = isMilestone ? cap : after(cap, span, task, spanTime)
                     }
                     if let cap = finishCap, finish > cap {
                         finish = cap
-                        start = isMilestone ? cap : before(cap, span, task, wt)
+                        start = isMilestone ? cap : before(cap, span, task, spanTime)
                     }
                     // Must Start On and Must Finish On pin the exact date.
                     if task.constraint == "MSO", let d = task.constraintDate {
                         start = d
-                        finish = isMilestone ? d : after(d, span, task, wt)
+                        finish = isMilestone ? d : after(d, span, task, spanTime)
                     } else if task.constraint == "MFO", let d = task.constraintDate {
                         finish = d
-                        start = isMilestone ? d : before(d, span, task, wt)
+                        start = isMilestone ? d : before(d, span, task, spanTime)
                     }
                 }
                 task.start = start
@@ -406,10 +412,14 @@ public enum Scheduler {
             for uid in leafOrder.reversed() {
                 var task = project.tasks[index[uid]!]
                 let wt = try time(for: task)
+                // As in the forward pass, a fixed-duration task's span is
+                // counted in its own calendar (#685).
+                let spanTime = task.taskType == TaskType.fixedDuration.rawValue
+                    ? ownTime(task.calendar) : wt
                 // A manually scheduled task keeps its dates, but Project still
                 // works out how late it could be: its float is real.
                 let minutes = task.manual
-                    ? (task.start.flatMap { s in task.finish.map { wt.minutes(from: s, to: $0) } } ?? 0)
+                    ? (task.start.flatMap { s in task.finish.map { spanTime.minutes(from: s, to: $0) } } ?? 0)
                     : durationMinutes(task) + task.splitMinutes
                 let isMilestone = minutes == 0
                 // With multiple critical paths, a task no link leads on from
@@ -460,23 +470,23 @@ public enum Scheduler {
                     project.tasks[index[uid]!] = task
                     continue
                 }
-                var ls = isMilestone ? lf : before(lf, minutes, task, wt)
+                var ls = isMilestone ? lf : before(lf, minutes, task, spanTime)
                 if let cap = startCap, cap < ls || task.constraint == "MSO" {
                     ls = cap
-                    lf = isMilestone ? cap : after(cap, minutes, task, wt)
+                    lf = isMilestone ? cap : after(cap, minutes, task, spanTime)
                 }
                 // Work under way can no longer start later: its late start is
                 // the day it started, and only its finish has float.
                 if task.actualStart != nil, let s = task.start {
                     ls = s
                     let done = Int.clamped(Double(minutes) * Double(task.percentComplete) / 100)
-                    stopDate[uid] = after(s, done, task, wt)
+                    stopDate[uid] = after(s, done, task, spanTime)
                 }
                 // Project writes an automatic task's late finish at the end of
                 // the working time before it (Friday 17:00, not Monday 08:00).
                 // A manual task and a milestone keep the moment as it is.
-                if !task.manual, !isMilestone, !task.isElapsed, let p = wt.previousWorkingMoment(lf),
-                   p < lf, wt.minutes(from: p, to: lf) == 0 { lf = p }
+                if !task.manual, !isMilestone, !task.isElapsed, let p = spanTime.previousWorkingMoment(lf),
+                   p < lf, spanTime.minutes(from: p, to: lf) == 0 { lf = p }
                 task.lateStart = ls
                 task.lateFinish = lf
                 project.tasks[index[uid]!] = task
@@ -650,6 +660,7 @@ extension Project {
         return wt.start == t.start && wt.finish == t.finish && wt.durationDays == t.durationDays
             && wt.durationUnits == t.durationUnits && wt.percentComplete == t.percentComplete
             && wt.splits == t.splits && wt.calendar == t.calendar
+            && wt.ignoreResourceCalendars == t.ignoreResourceCalendars
             && wa.units == a.units && wa.workHours == a.workHours
             && wa.start == a.start && wa.finish == a.finish
     }

@@ -380,6 +380,10 @@ public struct ProjectTask: Identifiable, Equatable, Sendable {
     /// Project's Active: an inactive task keeps its dates but does no work,
     /// and the scheduler passes its links on as if it took no time.
     public var active: Bool = true
+    /// "Scheduling ignores resource calendars": the task is worked on its own
+    /// calendar (or the project's) even when its resources have calendars of
+    /// their own (#685).
+    public var ignoreResourceCalendars: Bool = false
     /// Resource levelling delay, in minutes; 0 by default. `levelingDelayUnits`
     /// says whether the minutes count wall-clock time ("ed", elapsed days) or
     /// working time ("d").
