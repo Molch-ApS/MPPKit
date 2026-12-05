@@ -72,6 +72,22 @@ final class ResourceLoadTests: XCTestCase {
         XCTAssertEqual(p.peakLoad(of: p.resources[1]), 0)
     }
 
+    /// The availability table replaces Max Units day by day: a 50% day, a
+    /// gap with no capacity at all, then a full day. Work outside every row
+    /// is overallocated, as Project shows it.
+    func testAvailabilityChangesDailyCapacity() {
+        var p = plan(maxUnits: 1, [(1, 2, 4, 1)])
+        p.resources[0].availability = [
+            ResourceAvailability(from: d(2), to: MPPTime.date(2026, 11, 2, 23, 59), units: 0.5),
+            ResourceAvailability(from: d(4), to: MPPTime.date(2026, 11, 4, 23, 59), units: 1),
+        ]
+        let crew = p.resources[0]
+        let days = p.dailyLoad(of: crew)
+        XCTAssertEqual(days.map(\.capacityMinutes), [240, 0, 480])
+        XCTAssertEqual(days.map(\.isOverAllocated), [true, true, false])
+        XCTAssertEqual(p.weeklyWork(of: crew).first?.capacityMinutes ?? 0, 720, accuracy: 0.001)
+    }
+
     func testTasksThatMeetDoNotOverlap() {
         var p = plan(maxUnits: 1, [(1, 2, 3, 1), (2, 3, 4, 1)])
         p.tasks[0].finish = d(3, 12)

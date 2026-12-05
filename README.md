@@ -148,8 +148,9 @@ Read and written:
   and cross-project links. `Project.expandingSubprojects(loader:)` shows each
   linked subproject's tasks and links under its insertion task, with Project's
   UID remapping, as one plan for viewing and scheduling;
-- work resources with max units, initials, e-mail, their own calendars and
-  Text1–30, Number1–20, Date1–10, Flag1–20;
+- work, material and cost resources with max units, initials, e-mail, a
+  material resource's Material Label, the Available From/To/Units availability
+  table, their own calendars and Text1–30, Number1–20, Date1–10, Flag1–20;
   assignments with units, work and progress;
 - calendars: Standard edits, holidays and exceptions with their own working
   hours, any number of base calendars;
@@ -169,8 +170,8 @@ Read only: custom-field lookup values (resolved to their text).
 Kept when a file is saved over itself: everything else Project wrote. Tasks,
 resources and assignments start from their own records, so cost and rates,
 cost rate tables, outline codes, hyperlinks, split tasks,
-Cost1–10, Duration1–10, Start/Finish1–10, enterprise fields, resource
-availability and assignment custom fields are saved as they were, as are
+Cost1–10, Duration1–10, Start/Finish1–10, enterprise fields and assignment
+custom fields are saved as they were, as are
 custom-field definitions (value lists, formulas, indicators). Fields MPPKit
 writes keep Project's bytes while unchanged: notes stay RTF, value-list
 entries stay linked, baselines keep their timephased data, a recurrence

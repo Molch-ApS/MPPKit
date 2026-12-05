@@ -236,13 +236,28 @@ public enum MSPDI {
             x.leaf("UID", "\(r.uid)")
             x.leaf("ID", "\(r.rowID == 0 ? i + 1 : r.rowID)")
             x.leaf("Name", r.name)
-            x.leaf("Type", r.type == "material" ? "0" : (r.type == "cost" ? "2" : "1"))
+            x.leaf("Type", r.type == "work" ? "1" : "0")
+            if r.type == "material", !r.materialLabel.isEmpty {
+                x.leaf("MaterialLabel", r.materialLabel)
+            }
             if !r.initials.isEmpty { x.leaf("Initials", r.initials) }
             if !r.email.isEmpty { x.leaf("EmailAddress", r.email) }
             if !r.group.isEmpty { x.leaf("Group", r.group) }
             x.leaf("MaxUnits", fixed2(r.maxUnits))
             x.leaf("CanLevel", r.canLevel ? "1" : "0")
             x.leaf("BookingType", r.bookingType == .proposed ? "1" : "0")
+            if r.type == "cost" { x.leaf("IsCostResource", "1") }
+            if !r.availability.isEmpty {
+                x.open("AvailabilityPeriods")
+                for a in r.availability {
+                    x.open("AvailabilityPeriod")
+                    x.leaf("AvailableFrom", date(a.from))
+                    x.leaf("AvailableTo", date(a.to))
+                    x.leaf("AvailableUnits", fixed2(a.units))
+                    x.close("AvailabilityPeriod")
+                }
+                x.close("AvailabilityPeriods")
+            }
             x.close("Resource")
         }
         x.close("Resources")
@@ -510,8 +525,28 @@ public enum MSPDI {
             res.initials = r["Initials"] ?? ""
             res.email = r["EmailAddress"] ?? ""
             res.group = r["Group"] ?? ""
-            res.type = ["0": "material", "1": "work", "2": "cost"][r["Type"] ?? "1"] ?? "work"
+            let isCost = r["IsCostResource"].map { $0 == "1" || $0.lowercased() == "true" } ?? false
+            switch r["Type"] ?? "1" {
+            case "0": res.type = isCost ? "cost" : "material"
+            case "2": res.type = "cost"
+            default: res.type = "work"
+            }
+            res.materialLabel = r["MaterialLabel"] ?? ""
             res.maxUnits = r["MaxUnits"].flatMap(Double.init) ?? 1
+            for p in r.child("AvailabilityPeriods")?.children("AvailabilityPeriod") ?? [] {
+                guard let from = dateOf(p["AvailableFrom"]), let to = dateOf(p["AvailableTo"]) else { continue }
+                // Project writes the fraction (1 = 100%); older tools wrote a
+                // percentage to `Units`, so accept both.
+                let units = p["AvailableUnits"].flatMap(Double.init)
+                    ?? p["Units"].flatMap(Double.init).map { $0 / 100 }
+                    ?? res.maxUnits
+                res.availability.append(ResourceAvailability(from: from, to: to, units: units))
+            }
+            if res.availability.isEmpty,
+               let from = dateOf(r["AvailableFrom"]), let to = dateOf(r["AvailableTo"]) {
+                res.availability = [ResourceAvailability(from: from, to: to, units: res.maxUnits)]
+            }
+            res.availability.sort { $0.from < $1.from }
             res.canLevel = r["CanLevel"].map { $0 == "1" } ?? true
             res.bookingType = r["BookingType"].flatMap(Int.init) == 1 ? .proposed : .committed
             p.resources.append(res)

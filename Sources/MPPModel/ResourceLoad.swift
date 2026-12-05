@@ -96,13 +96,25 @@ public struct ResourceLoadSpan: Equatable, Sendable {
 /// another, and the user would be right to trust neither.
 public extension Project {
 
-    /// How much of a week one person can work, in assignment units.
-    ///
-    /// A resource at 100% units who works a five-day calendar can absorb 1.0 unit
-    /// of concurrent assignment; someone at 50% can absorb 0.5. Their own maximum,
-    /// not the project's, so a part-time person is not permanently shown as idle.
+    /// The most one person can work: the highest availability row when the
+    /// resource has a table, else Max Units. Used where a single figure is
+    /// wanted, such as a summary's peak against capacity; a day's load uses
+    /// `capacity(of:on:)`, because the table can change it from day to day.
     func capacity(of resource: Resource) -> Double {
-        max(0.01, resource.maxUnits)
+        max(0.01, resource.availability.map(\.units).max() ?? resource.maxUnits)
+    }
+
+    /// The units a resource has available on `day`: the availability row that
+    /// covers it, or Max Units when it has no table. Outside every row the
+    /// resource is unavailable, so the capacity is zero.
+    func capacity(of resource: Resource, on day: Date) -> Double {
+        guard !resource.availability.isEmpty else { return max(0.01, resource.maxUnits) }
+        let start = MPPTime.startOfDay(day)
+        let end = MPPTime.adding(days: 1, to: start)
+        guard let row = resource.availability.first(where: {
+            $0.from < end && $0.to >= start
+        }) else { return 0 }
+        return max(0, row.units)
     }
 
     /// The resource's work day by day, from the first assignment's start to the
@@ -133,7 +145,6 @@ public extension Project {
     func weeklyWork(of resource: Resource, limit: Int = 260, firstWeekday: Int = 2) -> [ResourceLoadWeek] {
         let load = timeline(of: resource)
         guard let first = load.days.first?.date, let last = load.days.last?.date else { return [] }
-        let resourceCapacity = capacity(of: resource)
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(secondsFromGMT: 0)!
         calendar.firstWeekday = (1...7).contains(firstWeekday) ? firstWeekday : 2
@@ -143,7 +154,7 @@ public extension Project {
         var out: [ResourceLoadWeek] = []
         while week <= last, out.count < limit {
             let end = MPPTime.adding(days: 7, to: week)
-            var work = 0.0, capacity = 0.0, units = 0.0
+            var work = 0.0, weekCapacity = 0.0, units = 0.0
             for offset in 0..<7 {
                 let day = MPPTime.adding(days: offset, to: week)
                 if let entry = byDay[MPPTime.dayNumber(day)] {
@@ -153,10 +164,10 @@ public extension Project {
                 let working = load.time.ranges(on: day).reduce(0) {
                     $0 + $1.upperBound - $1.lowerBound
                 }
-                capacity += Double(working) * resourceCapacity
+                weekCapacity += Double(working) * capacity(of: resource, on: day)
             }
             out.append(ResourceLoadWeek(start: week, end: end, workMinutes: work,
-                                        capacityMinutes: capacity, units: units))
+                                        capacityMinutes: weekCapacity, units: units))
             week = end
         }
         return out
@@ -286,7 +297,6 @@ private extension Project {
         guard resource.type != "material", resource.type != "cost" else {
             return ResourceTimeline(time: ownTime)
         }
-        let resourceCapacity = capacity(of: resource)
         var intervals: [LoadInterval] = []
         var first: Date?
         var last: Date?
@@ -332,7 +342,7 @@ private extension Project {
             }
             days.append(ResourceLoadDay(date: day, workMinutes: work,
                                         workingMinutes: working,
-                                        capacityMinutes: Double(working) * resourceCapacity,
+                                        capacityMinutes: Double(working) * capacity(of: resource, on: day),
                                         units: peak(inDay, from: day, to: next)))
             day = next
             guardCount += 1
@@ -434,7 +444,6 @@ public extension Project {
 
         guard let from = first, let to = last else { return [] }
         let time = ownWorkingTime(of: resource) ?? WorkingTime(calendar: calendar)
-        let resourceCapacity = capacity(of: resource)
         var out: [ResourceLoadDay] = []
         var day = MPPTime.startOfDay(from)
         let finalDay = MPPTime.startOfDay(to)
@@ -446,7 +455,7 @@ public extension Project {
             out.append(ResourceLoadDay(date: day,
                                        workMinutes: work[number] ?? 0,
                                        workingMinutes: workingMinutes,
-                                       capacityMinutes: Double(workingMinutes) * resourceCapacity,
+                                       capacityMinutes: Double(workingMinutes) * capacity(of: resource, on: day),
                                        units: units[number] ?? 0))
             day = MPPTime.adding(days: 1, to: day)
             guardCount += 1

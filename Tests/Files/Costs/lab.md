@@ -33,8 +33,9 @@ against what Project wrote in the file and printed here.
   and 2 a day over 3d is units 0.25 (an hour) and work 6. The cost is the work
   quantity at the rate plus cost per use. `materialRatePerDay` is only needed
   for a plan built in code, where no work has been laid out.
-- **A cost resource has no distinct type flag**: Project saves it as a work
-  resource with no rates, and its assignment cost is kept.
+- **A cost resource's kind is in Fixed2Meta byte 8 bit 0x10**, not the fixed
+  rate-format field: Project saves it with that bit set, no rates, and keeps
+  its assignment cost. (Before #1140 MPPKit read it as work.)
 
 ## Fixes to lab.ps1 after this run
 

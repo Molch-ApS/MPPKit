@@ -13,6 +13,17 @@ with every pull request in it. Releases before 0.6.0 are described only there.
   data in MPP14, and is carried as MSPDI's `DisplayOnTimeline`. Checked against
   the view data in `Corpus/mpp14timephasedsegmentsmanualoffsets.mpp` and with a
   save-and-read-back of a task put on and taken off the timeline.
+- Resource kinds and availability (#1140): a resource's type (`work`,
+  `material` or `cost`) and a material resource's Material Label are read and
+  written in MPP14 and MSPDI. `Resource.availability` holds Project's
+  availability table — Available From, Available To and Units — with the gaps
+  between rows kept; `ResourceLoad` counts each day's capacity at the units
+  the table gives it, so a part-time period or an unavailable day shows in
+  peak load and overallocation. Checked against
+  `Corpus/mpp14availability.mpp` (its three periods and the zero-unit gap
+  rows in field 276) and `Corpus/mpp14resource.mpp` (Concrete, material,
+  label "ton"), and with Project files made through COM that differ in one
+  setting.
 
 ## 0.12.0
 

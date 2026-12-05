@@ -606,6 +606,24 @@ public struct SharingLink: Equatable, Sendable {
     }
 }
 
+/// One row of a resource's availability table: Project's Available From,
+/// Available To and Units. Between rows, and outside every row, the resource
+/// is not available.
+public struct ResourceAvailability: Equatable, Sendable, Codable {
+    /// The first moment the resource is available.
+    public var from: Date
+    /// The last moment it is available, to the minute as Project stores it.
+    public var to: Date
+    /// 1.0 means 100%; this overrides Max Units while the row applies.
+    public var units: Double
+
+    public init(from: Date, to: Date, units: Double) {
+        self.from = from
+        self.to = to
+        self.units = units
+    }
+}
+
 public struct Resource: Identifiable, Equatable, Sendable {
     public var uid: Int
     /// Project's `ID` column.
@@ -615,10 +633,16 @@ public struct Resource: Identifiable, Equatable, Sendable {
     public var email: String = ""
     /// 1.0 means 100%.
     public var maxUnits: Double = 1.0
-    /// `work`, `material` or `cost` (read from the file; a cost resource reads
-    /// as `work` without rates). The writer writes `material`; `cost` has no
-    /// value read from the format yet, so it is written as a work resource.
+    /// `work`, `material` or `cost`. A material resource carries a
+    /// `materialLabel` such as "ton"; a cost resource is paid for its cost
+    /// alone. Read and written in both MPP14 and MSPDI.
     public var type: String = "work"
+    /// A material resource's unit of measure, Project's Material Label.
+    public var materialLabel: String = ""
+    /// Project's resource availability table: the periods the resource works,
+    /// and at what units. Empty means it is available at Max Units for all
+    /// time, as a resource with no table is.
+    public var availability: [ResourceAvailability] = []
     /// Whether levelling may delay this resource's assignments. On by default.
     public var canLevel: Bool = true
     /// Committed (the default) or proposed.

@@ -228,6 +228,24 @@ private struct Editor {
     }
 }
 
+/// Project's resource type is in the fixed metadata, not the field map: the
+/// "work" bit is FixedMeta byte 9 bit 0x02 for Project 2010 and byte 12 bit
+/// 0x10 after it, and Fixed2Meta byte 8 bit 0x10 marks a cost resource. A
+/// work or cost resource also has field 70 = 2 (the rate's unit); a material
+/// one has 8. Project ignores field 70 for the kind itself.
+private func setResourceType(_ row: inout Row, _ type: String, version: Int?) {
+    let project2010 = (version ?? 15) <= 14
+    let workByte = project2010 ? 9 : 12
+    let workMask: UInt8 = project2010 ? 0x02 : 0x10
+    if row.meta.count > workByte {
+        if type == "work" { row.meta[workByte] |= workMask }
+        else { row.meta[workByte] &= ~workMask }
+    }
+    if row.meta2.count > 8 {
+        if type == "cost" { row.meta2[8] |= 0x10 } else { row.meta2[8] &= ~0x10 }
+    }
+}
+
 private func le<T: FixedWidthInteger>(_ v: T) -> [UInt8] {
     withUnsafeBytes(of: v.littleEndian) { Array($0) }
 }
@@ -272,6 +290,7 @@ private final class Session {
     let rscMap: (fm: [UInt32: MPP.FieldItem], bits: [UInt32: MPP.MetaBit])
     let assnMap: (fm: [UInt32: MPP.FieldItem], bits: [UInt32: MPP.MetaBit])
     let relation2010: Bool
+    let applicationVersion: Int?
     let templateStart: [UInt8]?
     let templateStandard: ProjectCalendar?
     let templateFile: MPP14File
@@ -294,6 +313,7 @@ private final class Session {
         rscMap = map(MPP.PropsKey.resourceFieldMap)
         assnMap = map(MPP.PropsKey.assignmentFieldMap)
         relation2010 = file.relationLayoutIs2010
+        applicationVersion = MPP.applicationVersion(root: file.root)
         templateStart = file.props[MPP.PropsKey.projectStartDate]
         templateStandard = file.readCalendars().standard
         templateFile = file
@@ -1031,7 +1051,8 @@ private final class Session {
         rscDataFields.formUnion(MPP.ResourceCustomField.number)
         rscDataFields.formUnion(MPP.ResourceCustomField.date)
         rscDataFields.formUnion(MPP.ResourceCustomField.flag)
-        rscDataFields.formUnion([RF.name, RF.initials, RF.emailAddress, RF.bookingType])
+        rscDataFields.formUnion([RF.name, RF.initials, RF.emailAddress, RF.bookingType,
+                                 RF.materialLabel, RF.availabilityData])
         let rscProtoVars = rsc.vars(of: 0).filter { !rscDataFields.contains($0.field) }
         if !project.resources.isEmpty && rscProtoRow == nil {
             throw MPPError.template("no uid-0 resource record to clone")
@@ -1043,7 +1064,8 @@ private final class Session {
         rscOwned.formUnion(MPP14File.resourceBaselineCost)
         rscOwned.formUnion(W.Rsc.baselineBudget.flatMap { [$0.work, $0.cost] })
         rscOwned.formUnion(W.Rsc.baselineTimephased)
-        rscOwned.formUnion([RF.name, RF.initials, RF.emailAddress, RF.bookingType])
+        rscOwned.formUnion([RF.name, RF.initials, RF.emailAddress, RF.bookingType,
+                            RF.materialLabel, RF.availabilityData])
         rscOwned.formUnion(RF.costRateTables)
         rscOwned.formUnion(MPP.ResourceCustomField.text + MPP.ResourceCustomField.number
                            + MPP.ResourceCustomField.date + MPP.ResourceCustomField.flag)
@@ -1063,6 +1085,10 @@ private final class Session {
             var extra: [(UInt32, [UInt8])] = [(RF.name, MPP.encodeUnicode(res.name))]
             if !res.initials.isEmpty { extra.append((RF.initials, MPP.encodeUnicode(res.initials))) }
             if !res.email.isEmpty { extra.append((RF.emailAddress, MPP.encodeUnicode(res.email))) }
+            if !res.materialLabel.isEmpty { extra.append((RF.materialLabel, MPP.encodeUnicode(res.materialLabel))) }
+            if !res.availability.isEmpty {
+                extra.append((RF.availabilityData, MPP.encodeResourceAvailability(res.availability)))
+            }
             for (n, v) in res.text.sorted(by: { $0.key < $1.key }) {
                 extra.append((MPP.ResourceCustomField.text[n - 1], MPP.encodeUnicode(v)))
             }
@@ -1097,8 +1123,21 @@ private final class Session {
             e.u32(RF.uniqueID, UInt32(res.uid))
             e.u32(RF.id, UInt32(n + 1))
             e.f64(RF.maxUnits, res.maxUnits * W.pctScale)
-            // 8 is Project's material resource; 2 is a work or cost resource.
+            // 8 is the rate unit Project gives a material resource; 2 is a
+            // work or cost resource. The kind itself is in the metadata.
             e.u16(RF.typeFlags, res.type == "material" ? 8 : 2)
+            setResourceType(&e.row, res.type, version: applicationVersion)
+            // The fixed Available From/To mirror the table's first and last
+            // period. An own record keeps them as Project wrote them while the
+            // table is unchanged, so an untouched file reads back byte for byte.
+            if ownRsc[res.uid] == nil || source?.resource(uid: res.uid)?.availability != res.availability {
+                e.ts(RF.availableFrom, res.availability.first?.from)
+                e.ts(RF.availableTo, res.availability.last?.to)
+            }
+            if !res.availability.isEmpty {
+                e.bit(RF.availableFrom, true)
+                e.bit(RF.availableTo, true)
+            }
             let rCost = res.cost, rActual = res.actualCost
             e.f64(RF.cost, rCost * 100)
             e.f64(RF.actualCost, rActual * 100)
@@ -1139,6 +1178,12 @@ private final class Session {
                 }
                 if res.baselines.projectSlots == was.baselines.projectSlots {
                     Self.keepUnchanged(&extra, W.Rsc.baselineTimephased, from: mine)
+                }
+                if res.materialLabel == was.materialLabel {
+                    Self.keepUnchanged(&extra, [RF.materialLabel], from: mine)
+                }
+                if res.availability == was.availability {
+                    Self.keepUnchanged(&extra, [RF.availabilityData], from: mine)
                 }
             }
             for (field, _) in extra { e.bit(field, true) }
