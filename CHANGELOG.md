@@ -3,7 +3,7 @@
 Each release is also on [GitHub](https://github.com/Molch-ApS/MPPKit/releases),
 with every pull request in it. Releases before 0.6.0 are described only there.
 
-## Unreleased
+## 0.12.0
 
 ### Added
 
@@ -19,11 +19,6 @@ with every pull request in it. Releases before 0.6.0 are described only there.
   XML has no element for a resource pool, so Project ignores it; the link is
   kept when MPPKit writes and reads its own XML, and lives in the `.mpp`
   otherwise.
-
-## 0.11.0
-
-### Added
-
 - Reading Project 2007 (MPP12) and Project 2000–2003 (MPP9) files through the
   same `MPP14File` entry point (#29, roadmap #1146 phase 4): the dialect is
   chosen from the project storage, and tasks, resources, assignments,
@@ -44,6 +39,23 @@ with every pull request in it. Releases before 0.6.0 are described only there.
   and links under its insertion task with Project's UID remapping for viewing
   and scheduling. Checked on MPXJ's `mpp14subproject.mpp` and with a master,
   two subprojects and a cross-project link built in Project through COM.
+
+### Fixed
+
+- Constraints on a summary task follow Project: a Start No Earlier Than moves
+  every task under it, and a Finish No Later Than caps their late dates (the
+  overlap shows as negative slack) without moving their early dates. Project
+  rejects the other constraint types on a summary, so only those two apply.
+  Must Start On and Must Finish On now hold their exact date against a link,
+  as the No Later Than constraints do, and with "Tasks will always honor
+  their constraint dates" off the links win.
+  `Project.constraintConflicts` gives each conflict's task, constraint and the
+  date the links wanted, for the apps to warn with (#685, roadmap #1146).
+
+## 0.11.0
+
+### Added
+
 - Resource levelling, as Project's Level Resources does it (#28, roadmap #1146
   phase 1): `Project.levelResources(options:)` resolves over-allocations in
   ID Only, Standard or Priority Standard order, within available slack, over a
@@ -137,15 +149,6 @@ with every pull request in it. Releases before 0.6.0 are described only there.
   are now read too). Each was checked against plans Project saved for it.
 - A fixed-units task keeps its work when its units change, so its duration
   follows; an effort-driven task keeps its work when a resource is added.
-- Constraints on a summary task follow Project: a Start No Earlier Than moves
-  every task under it, and a Finish No Later Than caps their late dates (the
-  overlap shows as negative slack) without moving their early dates. Project
-  rejects the other constraint types on a summary, so only those two apply.
-  Must Start On and Must Finish On now hold their exact date against a link,
-  as the No Later Than constraints do, and with "Tasks will always honor
-  their constraint dates" off the links win.
-  `Project.constraintConflicts` gives each conflict's task, constraint and the
-  date the links wanted, for the apps to warn with (#685, roadmap #1146).
 
 ## 0.10.0
 
