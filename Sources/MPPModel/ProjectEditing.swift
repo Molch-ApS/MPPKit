@@ -366,6 +366,7 @@ extension Project {
             stack.append((tasks[i].uid, level))
         }
         let summaries = Set(tasks.map(\.parentUID))
+            .union(tasks.filter { $0.isSubproject }.map(\.uid))
         for i in tasks.indices { tasks[i].summary = summaries.contains(tasks[i].uid) }
         // A summary cannot carry its own assignments.
         assignments.removeAll { summaries.contains($0.taskUID) }

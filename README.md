@@ -143,6 +143,11 @@ Read and written:
 - custom properties (File › Properties › Custom), read and written as text;
 - links: FS, SS, FF, SF with lags and leads in any unit — working, elapsed or a
   percentage of the predecessor — and links on summary tasks;
+- inserted subprojects and external tasks: the subproject file, its read-only
+  and linked flags, the task's ID in the other plan, Project's unique-ID offset,
+  and cross-project links. `Project.expandingSubprojects(loader:)` shows each
+  linked subproject's tasks and links under its insertion task, with Project's
+  UID remapping, as one plan for viewing and scheduling;
 - work resources with max units, initials, e-mail, their own calendars and
   Text1–30, Number1–20, Date1–10, Flag1–20;
   assignments with units, work and progress;
@@ -257,7 +262,7 @@ Not yet modelled (kept on save, but not read into `Project` or recalculated):
 outline codes, hyperlinks, recurring tasks, and timephased assignment contours
 beyond flat. Split tasks are read with
 their gaps (`splits`: each after so much work, for so long), which move with
-the task. Not supported: blank task-sheet rows and inserted subprojects.
+the task. Not supported: blank task-sheet rows.
 
 Two things Project enforces that the writer does not check:
 

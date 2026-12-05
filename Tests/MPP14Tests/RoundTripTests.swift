@@ -40,8 +40,6 @@ final class RoundTripTests: XCTestCase {
     private static let knownDifferences: [String: Set<String>] = [
         // Blank task rows are not supported: the rows after one are renumbered.
         "mpp14nulltasks.mpp": ["rowID"],
-        // Inserted subprojects are not supported.
-        "mpp14subproject.mpp": ["summary"],
         // Not a difference: mpp14timephasedsegmentsmanualoffsets.mpp reads
         // back the same, but is not checked in Project (Project hangs on
         // the original).

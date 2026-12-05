@@ -52,6 +52,14 @@ public enum MPP {
         public static let levelFrom: UInt32 = 0x0240_003E
         /// Level To: the end of the plan's levelling window; FFFFFFFF unset.
         public static let levelTo: UInt32 = 0x0240_003F
+        /// The inserted subprojects and external tasks, by task unique ID
+        /// (`SubprojectData`).
+        public static let subprojectData: UInt32 = 0x0240_00A2
+        /// `u32`: how many subproject entries the file holds.
+        public static let subprojectCount: UInt32 = 0x0240_0084
+        /// `u32`: Project writes this beside `subprojectCount`; its value is 0
+        /// in the files seen and it is not needed to read the data.
+        public static let subprojectTaskCount: UInt32 = 0x0240_00A4
         /// "Split in-progress tasks": `u16`, 1 on and 0 off.
         public static let splitInProgressTasks: UInt32 = 37_748_762
         public static let currencyCode: UInt32 = 37_753_787
@@ -242,6 +250,20 @@ public enum MPP {
         /// Boolean on summary rows: set while nothing under them has started
         /// (2/2 unstarted, 0/5 progressed summaries in a Project-written file).
         public static let summaryUnstarted: UInt32 = 381
+        /// Subproject path in `SubprojectData`, not in the task record; the
+        /// field map's 26 entry is left empty in Project's own files.
+        public static let subprojectFile: UInt32 = 26
+        /// Boolean: the row is a task from another plan (a ghost).
+        public static let externalTask: UInt32 = 232
+        /// Boolean: the inserted subproject is read-only.
+        public static let subprojectReadOnly: UInt32 = 246
+        /// Var data `u32`: the task's unique ID in the subproject.
+        public static let subprojectTaskUniqueID: UInt32 = 242
+        /// Var data `u32`: the task's ID in the subproject.
+        public static let subprojectTaskID: UInt32 = 255
+        /// Var data `u32`: the offset added to the subproject's task unique
+        /// IDs here (Project starts at 0x00800000 and adds 0x00400000).
+        public static let subprojectTasksUniqueIDOffset: UInt32 = 458
     }
 
     /// Resource fields (`0x0C40` class).

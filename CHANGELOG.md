@@ -32,6 +32,18 @@ with every pull request in it. Releases before 0.6.0 are described only there.
   fields on its own. Baselines, outline-code definitions and some of MPP9's
   per-day calendar edits are not read yet, and writing stays MPP14. Checked
   against the MPP12/MPP9 files and their MPP14 equivalents in `Corpus/`.
+- Subprojects and links between projects (#28, #29, roadmap #1146 phase 3):
+  `ProjectTask.subproject` holds an inserted subproject's file, read-only and
+  linked flags, and for an external task its ID and unique ID in the other
+  plan, with Project's unique-ID offset kept for expanding it. MPP14 reads and
+  writes these through `Props`' subproject directory and the task's external
+  and read-only bits; MSPDI reads and writes the `IsSubproject`,
+  `IsSubprojectReadOnly`, `SubprojectName`, `ExternalTask`,
+  `ExternalTaskProject`, `CrossProject` and `CrossProjectName` elements.
+  `Project.expandingSubprojects(loader:)` puts each linked subproject's tasks
+  and links under its insertion task with Project's UID remapping for viewing
+  and scheduling. Checked on MPXJ's `mpp14subproject.mpp` and with a master,
+  two subprojects and a cross-project link built in Project through COM.
 - Resource levelling, as Project's Level Resources does it (#28, roadmap #1146
   phase 1): `Project.levelResources(options:)` resolves over-allocations in
   ID Only, Standard or Priority Standard order, within available slack, over a

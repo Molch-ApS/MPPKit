@@ -640,7 +640,13 @@ case "json":
          "taskType": t.taskType, "effortDriven": t.effortDriven, "created": iso(t.created),
          "text": keyed(t.text) { $0 }, "outlineCodes": keyed(t.outlineCodes) { $0 }, "numbers": keyed(t.numbers) { $0 },
          "dates": keyed(t.dateFields) { iso($0) }, "flags": keyed(t.flags) { $0 },
-         "baselines": baselines(t.baselines)]
+         "baselines": baselines(t.baselines),
+         "subproject": t.subproject.map { sp -> [String: Any] in
+             ["file": sp.file, "readOnly": sp.readOnly, "linked": sp.linked,
+              "external": sp.external, "taskID": sp.taskID ?? NSNull(),
+              "taskUniqueID": sp.taskUniqueID ?? NSNull(),
+              "uniqueIDOffset": sp.uniqueIDOffset ?? NSNull()]
+         } ?? NSNull()]
     }
     let resources: [[String: Any]] = project.resources.map { r in
         ["uid": r.uid, "id": r.rowID, "name": r.name, "initials": r.initials, "email": r.email,

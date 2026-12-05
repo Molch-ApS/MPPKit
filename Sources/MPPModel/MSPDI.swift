@@ -24,7 +24,8 @@ import Foundation
 /// Written and read: project settings, base calendars (week, exceptions with
 /// their working hours), tasks (outline, duration and its units, constraints,
 /// deadline, manual scheduling, progress, notes, Text1–Text30, baseline 0–10),
-/// links (type, lag and its units), resources, and assignments.
+/// links (type, lag and its units, cross-project predecessors), inserted
+/// subprojects and external tasks, resources, and assignments.
 public enum MSPDI {
     // MARK: Writing
 
@@ -135,7 +136,19 @@ public enum MSPDI {
             x.leaf("DurationFormat", "\(unitCode(t.durationUnits) + (t.estimated ? 32 : 0))")
             x.leaf("Estimated", t.estimated ? "1" : "0")
             x.leaf("Milestone", t.milestone || t.durationDays == 0 ? "1" : "0")
-            x.leaf("Summary", summaries.contains(t.uid) ? "1" : "0")
+            // An inserted subproject is a summary row even when its tasks are
+            // not in this plan to show beneath it.
+            x.leaf("Summary", summaries.contains(t.uid) || t.isSubproject ? "1" : "0")
+            if let sp = t.subproject {
+                if sp.external {
+                    x.leaf("ExternalTask", "1")
+                    if !sp.file.isEmpty { x.leaf("ExternalTaskProject", sp.file) }
+                } else {
+                    x.leaf("IsSubproject", sp.linked ? "1" : "0")
+                    x.leaf("IsSubprojectReadOnly", sp.readOnly ? "1" : "0")
+                }
+                if !sp.file.isEmpty { x.leaf("SubprojectName", sp.file) }
+            }
             if let s = t.earlyStart { x.leaf("EarlyStart", date(s)) }
             if let f = t.earlyFinish { x.leaf("EarlyFinish", date(f)) }
             x.leaf("PercentComplete", "\(t.percentComplete)")
@@ -163,6 +176,13 @@ public enum MSPDI {
                                          : Int.clamped(r.lagDays * Double(p.minutesPerDay) * 10)
                 x.leaf("LinkLag", "\(lag)")
                 x.leaf("LagFormat", "\(unitCode(r.lagUnits))")
+                if let pred = p.task(uid: r.predUID), let sp = pred.subproject, sp.external || sp.taskID != nil {
+                    // Project names the other plan and the task's ID there:
+                    // "C:\plans\work.mpp\12".
+                    x.leaf("CrossProject", "1")
+                    let id = sp.taskID ?? pred.rowID
+                    x.leaf("CrossProjectName", "\(sp.file)\\\(id)")
+                }
                 x.close("PredecessorLink")
             }
             for (n, v) in t.text.sorted(by: { $0.key < $1.key }) {
@@ -403,15 +423,54 @@ public enum MSPDI {
                                              durationDays: Double(b["Duration"].flatMap(parseDuration) ?? 0) / Double(p.minutesPerDay),
                                              workHours: Double(b["Work"].flatMap(parseDuration) ?? 0) / 60)
             }
+            let external = t["ExternalTask"] == "1"
+            let subprojectFile = t["SubprojectName"]
+                ?? (external ? t["ExternalTaskProject"] : nil)
+            if let file = subprojectFile, !file.isEmpty {
+                task.subproject = Subproject(file: file,
+                                             readOnly: t["IsSubprojectReadOnly"] == "1",
+                                             linked: t["IsSubproject"] != "0",
+                                             external: external)
+            }
+            p.tasks.append(task)
+        }
+        // Predecessor links come after every task so a cross-project
+        // predecessor can add its ghost row where the file has none.
+        for t in tree.child("Tasks")?.children("Task") ?? [] {
+            guard let uid = t["UID"].flatMap(Int.init), uid != 0, t["IsNull"] != "1" else { continue }
             for l in t.children("PredecessorLink") {
                 guard let pred = l["PredecessorUID"].flatMap(Int.init) else { continue }
                 let type = ["0": "FF", "1": "FS", "2": "SF", "3": "SS"][l["Type"] ?? "1"] ?? "FS"
                 let units = unitLabel(l["LagFormat"].flatMap(Int.init) ?? 7) ?? "d"
                 let raw = Double(l["LinkLag"].flatMap(Int.init) ?? 0)
                 let lag = units.hasSuffix("%") ? raw / 10_000 : raw / 10 / Double(p.minutesPerDay)
+                if l["CrossProject"] == "1", let name = l["CrossProjectName"], !name.isEmpty {
+                    // Project writes "path\ID"; the ID is the task's in the
+                    // other plan, and the row here is its ghost.
+                    let split = name.lastIndex { $0 == "\\" || $0 == "/" }
+                    let file = split.map { String(name[..<$0]) } ?? name
+                    let id = split.flatMap { Int(name[name.index(after: $0)...]) }
+                    if let i = p.tasks.firstIndex(where: { $0.uid == pred }) {
+                        // The task row may already be here with the file but
+                        // without the task's ID in it.
+                        if p.tasks[i].subproject == nil {
+                            p.tasks[i].subproject = Subproject(file: file, external: true, taskID: id)
+                        } else if p.tasks[i].subproject?.taskID == nil {
+                            p.tasks[i].subproject?.taskID = id
+                        }
+                    } else {
+                        var ghost = ProjectTask(uid: pred, name: "External Task")
+                        if let succ = p.task(uid: uid) {
+                            ghost.outlineLevel = succ.outlineLevel
+                            ghost.parentUID = succ.parentUID
+                        }
+                        ghost.subproject = Subproject(file: file, external: true, taskID: id)
+                        if let i = p.tasks.firstIndex(where: { $0.uid == uid }) { p.tasks.insert(ghost, at: i) }
+                        else { p.tasks.append(ghost) }
+                    }
+                }
                 p.relations.append(Relation(predUID: pred, succUID: uid, type: type, lagDays: lag, lagUnits: units))
             }
-            p.tasks.append(task)
         }
         p.normalizeOutline()
 

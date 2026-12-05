@@ -244,7 +244,8 @@ public final class MPP14File {
 
     private func readMPP14Project() throws -> Project {
         let calendars = readCalendars()
-        let tasks = try readTasks(calendarNames: calendars.names)
+        let subprojectFiles = MPP.SubprojectData.parse(props[MPP.PropsKey.subprojectData] ?? [])
+        let tasks = try readTasks(calendarNames: calendars.names, subprojectFiles: subprojectFiles)
         let resources = readResources()
         let (assignments, splits) = readAssignments()
         let relations = readRelations()
@@ -542,7 +543,8 @@ public final class MPP14File {
         }
     }
 
-    private func readTasks(calendarNames: [Int: String]) throws -> [ProjectTask] {
+    private func readTasks(calendarNames: [Int: String],
+                           subprojectFiles: [Int: String]) throws -> [ProjectTask] {
         let k = EntityClass(root: root, storage: "\(MPP.projectStorage)/TBkndTask",
                             metaSize: MPP.taskMetaSize, meta2Size: MPP.taskMeta2Size,
                             propsKey: MPP.PropsKey.taskFieldMap, props: props)
@@ -638,6 +640,21 @@ public final class MPP14File {
             }
             task.created = k.timestamp(i, MPP.TaskField.created)
             task.guid = k.bytes(i, MPP.TaskField.guid, count: 16) ?? []
+            if let file = subprojectFiles[Int(uid)] {
+                var sp = Subproject(file: file,
+                                    readOnly: k.flag(i, MPP.TaskField.subprojectReadOnly),
+                                    external: k.flag(i, MPP.TaskField.externalTask))
+                if let raw = k.varBytes(Int(uid), MPP.TaskField.subprojectTaskID), raw.count >= 4 {
+                    sp.taskID = Int(BinaryReader(raw).u32(at: 0) ?? 0)
+                }
+                if let raw = k.varBytes(Int(uid), MPP.TaskField.subprojectTaskUniqueID), raw.count >= 4 {
+                    sp.taskUniqueID = Int(BinaryReader(raw).u32(at: 0) ?? 0)
+                }
+                if let raw = k.varBytes(Int(uid), MPP.TaskField.subprojectTasksUniqueIDOffset), raw.count >= 4 {
+                    sp.uniqueIDOffset = Int(BinaryReader(raw).u32(at: 0) ?? 0)
+                }
+                task.subproject = sp
+            }
             if let cal = k.i32(i, MPP.TaskField.calendarUniqueID), cal > 0 {
                 task.calendar = calendarNames[Int(cal)]
             }

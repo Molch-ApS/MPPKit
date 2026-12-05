@@ -266,6 +266,41 @@ public struct TaskSplit: Equatable, Sendable {
     }
 }
 
+/// Another plan a task points at: a subproject inserted into this one, or a
+/// task from that plan shown here as a ghost (an external task).
+public struct Subproject: Equatable, Sendable {
+    /// The other plan's path and file name.
+    public var file: String
+    /// Inserted read-only: changes are not written back to the other plan.
+    public var readOnly: Bool = false
+    /// Linked to the other plan rather than inserted as a static copy. This is
+    /// MSPDI's `IsSubproject`; an `.mpp` has no separate field, so a task read
+    /// from one is linked unless it is an external task.
+    public var linked: Bool = true
+    /// True for an external task: the row is a task of the other plan, not the
+    /// inserted subproject itself.
+    public var external: Bool = false
+    /// For an external task, its ID in the other plan.
+    public var taskID: Int?
+    /// For an external task, its unique ID in the other plan.
+    public var taskUniqueID: Int?
+    /// The offset Project adds to the other plan's task unique IDs in this
+    /// plan. Nil when the file has none (Project assigns it in inserted order).
+    public var uniqueIDOffset: Int?
+
+    public init(file: String, readOnly: Bool = false, linked: Bool = true,
+                external: Bool = false, taskID: Int? = nil,
+                taskUniqueID: Int? = nil, uniqueIDOffset: Int? = nil) {
+        self.file = file
+        self.readOnly = readOnly
+        self.linked = linked
+        self.external = external
+        self.taskID = taskID
+        self.taskUniqueID = taskUniqueID
+        self.uniqueIDOffset = uniqueIDOffset
+    }
+}
+
 public struct ProjectTask: Identifiable, Equatable, Sendable {
     public var uid: Int
     /// Project's `ID` column: the row number, assigned in outline order.
@@ -396,8 +431,15 @@ public struct ProjectTask: Identifiable, Equatable, Sendable {
     public var baselines: [Int: Baseline] = [:]
     /// 16 bytes in on-disk (little-endian) order; empty lets the writer mint one.
     public var guid: [UInt8] = []
+    /// Another plan this task points at: an inserted subproject, or an
+    /// external task from it. Nil otherwise.
+    public var subproject: Subproject?
 
     public var id: Int { uid }
+    /// An inserted subproject rather than an external task.
+    public var isSubproject: Bool { subproject.map { !$0.external } ?? false }
+    /// A task of another plan shown here as a ghost.
+    public var isExternalTask: Bool { subproject?.external ?? false }
 
     public init(uid: Int, name: String = "", start: Date? = nil, finish: Date? = nil) {
         self.uid = uid
@@ -746,6 +788,7 @@ public struct Project: Sendable, Equatable {
 // here because Swift synthesises the conformance only in the declaring file.
 extension ProjectTask: Codable {}
 extension TaskSplit: Codable {}
+extension Subproject: Codable {}
 extension PayRate: Codable {}
 extension Relation: Codable {}
 extension Assignment: Codable {}
