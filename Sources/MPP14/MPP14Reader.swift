@@ -29,8 +29,19 @@ import MPPModel
 /// reorders the field map each time it saves, so offsets differ between files
 /// written by the same version.
 public final class MPP14File {
+    /// Which binary dialect the file is written in. `MPP14File` reads all
+    /// three; only MPP14 can be written.
+    public enum Format: Equatable, Sendable {
+        case mpp14
+        /// Microsoft Project 2007.
+        case mpp12
+        /// Microsoft Project 2000–2003.
+        case mpp9
+    }
+
     public let root: CFBStorage
     public let props: MPP.PropsStream
+    public let format: Format
 
     /// The container's root CLSID. For a genuine Project file this is
     /// `CFBFile.projectRootCLSID`.
@@ -60,17 +71,27 @@ public final class MPP14File {
         if let props14 = try? cfb.root.stream("Props14"), (MPP.parseProps(props14).values[0x3540_0000]?.first ?? 0) & 1 != 0 {
             throw MPPError.passwordProtected
         }
-        let propsPath = "\(MPP.projectStorage)/Props"
-        guard let raw = try? cfb.root.stream(path: propsPath) else {
-            // Earlier Project versions keep the project in a storage named
-            // for their format: say which, rather than "corrupt".
-            let older = ["   112": "Microsoft Project 2007", "   19": "Microsoft Project 2000–2003",
-                         "   18": "Microsoft Project 98"]
+        // The project storage names the format: Project 2010+ uses `   114`,
+        // Project 2007 `   112` and Project 2000–2003 `   19`. All three share
+        // the block layout, so the reader differs only in the storage names and
+        // the Props keys that hold the field maps.
+        let formats: [(String, Format)] = [(MPP.projectStorage, .mpp14),
+                                           (MPP.mpp12Storage, .mpp12),
+                                           (MPP.mpp9Storage, .mpp9)]
+        guard let found = formats.first(where: {
+            (try? cfb.root.stream(path: "\($0.0)/Props")) != nil
+        }) else {
+            // Project 98 and earlier keep the project in a storage too, in a
+            // layout this reader does not know: say which, rather than
+            // "corrupt".
+            let older = ["   18": "Microsoft Project 98", "   11": "Microsoft Project 98"]
             if let version = older.first(where: { cfb.root.children[$0.key] != nil })?.value {
                 throw MPPError.olderFormat(version)
             }
-            throw MPPError.notAnMPPFile("no \(propsPath) stream")
+            throw MPPError.notAnMPPFile("no \(MPP.projectStorage)/Props stream")
         }
+        self.format = found.1
+        let raw = try cfb.root.stream(path: "\(found.0)/Props")
         self.props = MPP.parseProps(raw)
     }
 
@@ -215,6 +236,13 @@ public final class MPP14File {
     }
 
     public func readProject() throws -> Project {
+        switch format {
+        case .mpp14: return try readMPP14Project()
+        case .mpp12, .mpp9: return try LegacyReader(file: self).readProject()
+        }
+    }
+
+    private func readMPP14Project() throws -> Project {
         let calendars = readCalendars()
         let tasks = try readTasks(calendarNames: calendars.names)
         let resources = readResources()
@@ -399,7 +427,7 @@ public final class MPP14File {
     /// These live outside the MPP14 block structures entirely, in the standard
     /// compound-file summary streams, so they are read independently and their
     /// absence is not an error.
-    private static func applyDocumentProperties(to project: inout Project, root: CFBStorage) {
+    static func applyDocumentProperties(to project: inout Project, root: CFBStorage) {
         if let raw = try? root.stream("\u{5}SummaryInformation") {
             let doc = OLEPropertySet.parse(raw)
             if let s = doc[0] {

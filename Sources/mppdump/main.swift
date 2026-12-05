@@ -14,7 +14,7 @@ import MPPModel
 import MPP14
 import MPPKit
 
-// mppdump — reverse-engineering and inspection tool for MPP14 files.
+// mppdump — reverse-engineering and inspection tool for Microsoft Project files.
 //
 // The container tree, Props dump and field-map dump are what make a new Project
 // vintage tractable: they show the field map, record counts and item sizes the

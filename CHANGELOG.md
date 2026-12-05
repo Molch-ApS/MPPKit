@@ -24,6 +24,14 @@ with every pull request in it. Releases before 0.6.0 are described only there.
 
 ### Added
 
+- Reading Project 2007 (MPP12) and Project 2000–2003 (MPP9) files through the
+  same `MPP14File` entry point (#29, roadmap #1146 phase 4): the dialect is
+  chosen from the project storage, and tasks, resources, assignments,
+  calendars, links and the project's properties come into the same model.
+  MPP12's fixed blocks and field maps follow MPP14's; MPP9 numbers its var-data
+  fields on its own. Baselines, outline-code definitions and some of MPP9's
+  per-day calendar edits are not read yet, and writing stays MPP14. Checked
+  against the MPP12/MPP9 files and their MPP14 equivalents in `Corpus/`.
 - Resource levelling, as Project's Level Resources does it (#28, roadmap #1146
   phase 1): `Project.levelResources(options:)` resolves over-allocations in
   ID Only, Standard or Priority Standard order, within available slack, over a

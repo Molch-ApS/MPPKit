@@ -27,8 +27,9 @@ specification**. There is no Swift or Objective-C library for it anywhere — th
 Apple-platform apps that read `.mpp` all ship closed-source parsers.
 
 `.mpp` is also not one format but four: MPP8 (Project 98), MPP9 (2000/2002),
-MPP12 (2003/2007) and MPP14 (2010 through Microsoft 365). **This package targets
-MPP14**, which covers essentially every file in circulation.
+MPP12 (2003/2007) and MPP14 (2010 through Microsoft 365). **This package reads
+MPP9, MPP12 and MPP14** and writes MPP14; the formats share a compound-file
+layout, so the same reader chooses the dialect from the project storage.
 
 ## Design
 
@@ -64,7 +65,7 @@ their holidays, saved paths, document properties — and
 |---|---|
 | `MPPCFB` | MS-CFB/OLE2 container: reader and writer, OLE property sets |
 | `MPPModel` | Format-independent model, working-time arithmetic, scheduler |
-| `MPP14` | MPP14 reader, writer, calendar codec, template tools |
+| `MPP14` | MPP14 reader and writer, MPP12/MPP9 reader, calendar codec, template tools |
 | `MPPGantt` | Gantt geometry, spatial index and timescale, with no UI framework |
 | `MPPKit` | Umbrella module re-exporting the four above, plus `SampleProject` |
 | `mppdump` | Inspection CLI; writes the sample and blank templates |
@@ -201,8 +202,15 @@ is not created yet; the other delayed work is moved as whole tasks.
 
 Also: Microsoft Project XML (MSPDI) export and import (`MSPDI`), with the same
 fields, including the plan's options and the scheduling and levelling fields,
-for tools and Project versions that do not read `.mpp`. Files from
-Project 2007 and earlier are recognised and refused with a clear message
+for tools and Project versions that do not read `.mpp`.
+
+Files saved by Project 2007 (MPP12) and Project 2000–2003 (MPP9) are read
+through the same `MPP14File` entry point into the same model: tasks, resources,
+assignments, calendars, links and the project's properties. MPP12's blocks are
+MPP14's with the field maps in the project `Props` stream; MPP9 numbers its
+var-data fields differently. Writing them is not supported, and baselines,
+outline-code definitions and some of MPP9's per-day calendar edits are not read
+yet. Project 98 and earlier are refused with a clear message
 (`MPPError.olderFormat`).
 
 Costs are read (standard and overtime rates, cost per use, cost rate tables A
