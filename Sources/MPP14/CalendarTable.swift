@@ -166,6 +166,7 @@ extension MPP14File {
                 let decoded = CalendarData.parse(blob)
                 cal.week = decoded.week
                 cal.exceptions = decoded.exceptions
+                cal.workWeeks = decoded.workWeeks
             }
             cal.guid = Array(row.rec2.prefix(16))
             if table.isBase(row) {

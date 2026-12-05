@@ -102,7 +102,14 @@ extension Project {
                 if e.lastDay > lastDay { e.finish = lastDay }
                 return e
             }
-            return c.exceptions != before
+            let beforeWeeks = c.workWeeks
+            c.workWeeks = c.workWeeks.compactMap { w in
+                guard w.start <= lastDay else { return nil }
+                var w = w
+                if w.finish > lastDay { w.finish = lastDay }
+                return w
+            }
+            return c.exceptions != before || c.workWeeks != beforeWeeks
         }
         var changed = false
         if var c = calendar { changed = trim(&c) || changed; calendar = c }

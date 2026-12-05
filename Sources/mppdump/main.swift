@@ -46,7 +46,8 @@ func usage() {
       tasks       task rows
       resources   resource rows
       relations   dependency rows
-      calendars   base and resource calendars: working weeks and exceptions
+      calendars   base and resource calendars: weeks, named work weeks and
+                  recurring exceptions
       strings     readable text in every stream (for checking what a file carries)
       sample      write the all-features sample project, using any Project-saved
                   file as the template (its user data is neutralised first)
@@ -113,8 +114,10 @@ func printTree(_ node: CFBStorage, depth: Int = 0) {
     }
 }
 
+// The array form of String(format:) is unambiguous: the WebAssembly build's
+// MPPKit shim defines the variadic one too.
 func hexPreview(_ value: [UInt8], limit: Int = 20) -> String {
-    value.prefix(limit).map { String(format: "%02x", $0) }.joined(separator: " ")
+    value.prefix(limit).map { String(format: "%02x", arguments: [$0]) }.joined(separator: " ")
 }
 
 // MARK: - Entry point
@@ -316,7 +319,7 @@ if command == "schedbench" {
         do { try Scheduler.schedule(&q) } catch { fail("\(error)") }
         times.append(Date().timeIntervalSince(t0) * 1000)
     }
-    print(String(format: "%d tasks, %d links: schedule %.1f ms (best of 5)", p.tasks.count, p.relations.count, times.min()!))
+    print(String(format: "%d tasks, %d links: schedule %.1f ms (best of 5)", arguments: [p.tasks.count, p.relations.count, times.min()!]))
     exit(0)
 }
 
@@ -466,7 +469,7 @@ case "fieldmap":
         for (i, item) in items.enumerated().prefix(200) {
             print("   " + pad(String(i), 5) + pad(String(item.nativeID), 8, right: true)
                   + pad(String(item.block), 7, right: true) + pad(String(item.offset), 9, right: true)
-                  + "  0x" + pad(String(format: "%02X", item.category), 5) + hexPreview(item.raw, limit: 12))
+                  + "  0x" + pad(String(format: "%02X", arguments: [item.category]), 5) + hexPreview(item.raw, limit: 12))
         }
         if items.count > 200 { print("   … \(items.count - 200) more") }
     }
@@ -554,7 +557,7 @@ case "relations":
 case "calendars":
     let project = loadProject()
     let weekdays = ["", "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
-    func clock(_ m: Int) -> String { String(format: "%02d:%02d", m / 60, m % 60) }
+    func clock(_ m: Int) -> String { String(format: "%02d:%02d", arguments: [m / 60, m % 60]) }
     func describe(_ cal: ProjectCalendar, kind: String) {
         var title = "\(kind) uid \(cal.uid) \(cal.name.debugDescription)"
         if let r = cal.resourceUID { title += " resource \(r)" }
@@ -568,7 +571,37 @@ case "calendars":
         for x in cal.exceptions {
             let span = x.finish.map { "\(MPPTime.iso(x.start)) .. \(MPPTime.iso($0))" } ?? MPPTime.iso(x.start)
             let hours = x.working.map { "\(clock($0.lowerBound))-\(clock($0.upperBound))" }.joined(separator: " ")
-            print("   exception \(span)  \(x.name)  \(x.isNonWorking ? "non-working" : "working " + hours)")
+            var line = "   exception \(span)  \(x.name)  \(x.isNonWorking ? "non-working" : "working " + hours)"
+            if let r = x.recurrence {
+                let weekdays = ["", "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+                switch r.frequency {
+                case .daily:
+                    line += "  every \(r.interval) day(s)"
+                case .weekly:
+                    line += "  every \(r.interval) week(s) on "
+                        + r.weeklyDays.sorted().map { weekdays[$0] }.joined(separator: ",")
+                case .monthly:
+                    line += "  every \(r.interval) month(s) "
+                    line += r.relative
+                        ? "\(r.dayNumber == 5 ? "last" : "\(r.dayNumber)") \(weekdays[r.dayOfWeek ?? 2])"
+                        : "day \(r.dayNumber)"
+                case .yearly:
+                    line += "  every year \(r.monthNumber ?? 1)/"
+                    line += r.relative
+                        ? "\(r.dayNumber == 5 ? "last" : "\(r.dayNumber)") \(weekdays[r.dayOfWeek ?? 2])"
+                        : "\(r.dayNumber)"
+                }
+                line += "  occurrences \(r.occurrences)"
+            }
+            print(line)
+        }
+        for w in cal.workWeeks {
+            print("   work week \(MPPTime.iso(w.start)) .. \(MPPTime.iso(w.finish))  \(w.name)")
+            for day in 1...7 {
+                guard let entry = w.week[day] else { continue }
+                let text = (entry ?? []).map { "\(clock($0.lowerBound))-\(clock($0.upperBound))" }
+                print("      \(weekdays[day])  \(text.isEmpty ? "non-working" : text.joined(separator: ", "))")
+            }
         }
     }
     print("minutes/day \(project.minutesPerDay), minutes/week \(project.minutesPerWeek), "
@@ -633,6 +666,7 @@ case "json":
          "start": iso(t.start), "finish": iso(t.finish), "durationDays": t.durationDays,
          "durationUnits": t.durationUnits, "estimated": t.estimated, "summary": t.summary,
          "milestone": t.milestone, "manual": t.manual, "calendar": orNull(t.calendar),
+         "displayOnTimeline": t.displayOnTimeline,
          "notes": t.notes, "wbs": orNull(t.wbs), "constraint": orNull(t.constraint),
          "constraintDate": iso(t.constraintDate), "deadline": iso(t.deadline),
          "percentComplete": t.percentComplete, "actualStart": iso(t.actualStart),

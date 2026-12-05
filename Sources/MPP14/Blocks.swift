@@ -278,6 +278,10 @@ public enum MPP {
         public static let initials: UInt32 = 2
         public static let emailAddress: UInt32 = 35
         public static let maxUnits: UInt32 = 4
+        /// Available From / Available To: the first and last moment of the
+        /// availability table's periods, as fixed timestamps.
+        public static let availableFrom: UInt32 = 57
+        public static let availableTo: UInt32 = 58
         public static let calendarUID: UInt32 = 56
         public static let guid: UInt32 = 728
         public static let calendarGUID: UInt32 = 729
@@ -294,7 +298,13 @@ public enum MPP {
         /// Var data: cost rate tables A to E, when they hold more than one
         /// rate or differ from the fields above.
         public static let costRateTables: [UInt32] = [61, 62, 63, 64, 65]
-        /// u16: 8 on a material resource, 2 on a work or cost resource.
+        /// Var data: the availability table (`MPP.resourceAvailability`).
+        public static let availabilityData: UInt32 = 276
+        /// Var data: a material resource's unit of measure, e.g. "ton".
+        public static let materialLabel: UInt32 = 299
+        /// u16: Project's standard rate format, 8 on a material resource and
+        /// 2 on a work or cost resource. The resource's kind itself is in the
+        /// fixed metadata, not this field.
         public static let typeFlags: UInt32 = 70
         /// "Can Level": on by default; the bit is cleared to turn it off.
         public static let canLevel: UInt32 = 163
@@ -538,6 +548,32 @@ public enum MPP {
 
     /// The "project" storage: three spaces followed by 114.
     public static let projectStorage = "   114"
+
+    /// The Project version that saved the file, from the `CompObj` stream's
+    /// application name ("Microsoft.Project 14.0"): 14 for Project 2010, 15
+    /// for 2013, 16 for 2013 and later. Project moved the resource type's
+    /// "work" bit from FixedMeta byte 9 to byte 12 after 2010, so the reader
+    /// and writer need the version to find it.
+    public static func applicationVersion(root: CFBStorage) -> Int? {
+        guard let bytes = try? root.stream(path: "\u{01}CompObj") else { return nil }
+        let needle = Array("Microsoft.Project ".utf8)
+        var i = 0
+        while i + needle.count <= bytes.count {
+            if Array(bytes[i..<i + needle.count]) == needle {
+                var j = i + needle.count
+                var value = 0
+                var digits = 0
+                while j < bytes.count, bytes[j] >= 48, bytes[j] <= 57 {
+                    value = value * 10 + Int(bytes[j] - 48)
+                    j += 1
+                    digits += 1
+                }
+                if digits > 0 { return value }
+            }
+            i += 1
+        }
+        return nil
+    }
 
     /// Where Project 2007 (MPP12) and Project 2000–2003 (MPP9) keep the
     /// project. They share MPP14's block layout, so only the storage name and

@@ -76,7 +76,7 @@ Swift Package Manager:
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/Molch-ApS/MPPKit.git", from: "0.12.0"),
+    .package(url: "https://github.com/Molch-ApS/MPPKit.git", from: "0.13.0"),
 ],
 targets: [
     .target(name: "MyApp", dependencies: ["MPPKit"]),
@@ -148,17 +148,22 @@ Read and written:
   and cross-project links. `Project.expandingSubprojects(loader:)` shows each
   linked subproject's tasks and links under its insertion task, with Project's
   UID remapping, as one plan for viewing and scheduling;
-- work resources with max units, initials, e-mail, their own calendars and
-  Text1–30, Number1–20, Date1–10, Flag1–20;
+- work, material and cost resources with max units, initials, e-mail, a
+  material resource's Material Label, the Available From/To/Units availability
+  table, their own calendars and Text1–30, Number1–20, Date1–10, Flag1–20;
   assignments with units, work and progress;
 - calendars: Standard edits, holidays and exceptions with their own working
-  hours, any number of base calendars;
+  hours, recurring exceptions (daily, weekly, monthly or yearly, with their
+  range) and named work weeks with their own week, any number of base
+  calendars;
 - recurring tasks: the pattern Project keeps on the summary (daily, weekly,
   monthly or yearly, its interval, days, start/end or count), and the
   occurrences it makes. `Project.addRecurringTask(name:duration:pattern:)`
   builds them, and `Project.setRecurrence(_:of:)` edits the pattern and
   regenerates them on the project calendar. Both `.mpp` and MSPDI's
   `RecurringData` carry the pattern;
+- Display on Timeline: which tasks the plan's timeline shows, kept with the
+  Gantt view's own timeline data as Project keeps it (#1140);
 - project: title, start/finish, status date, currency, minutes per day/week,
   days per month, default start/finish times, document properties.
 
@@ -167,8 +172,8 @@ Read only: custom-field lookup values (resolved to their text).
 Kept when a file is saved over itself: everything else Project wrote. Tasks,
 resources and assignments start from their own records, so cost and rates,
 cost rate tables, outline codes, hyperlinks, split tasks,
-Cost1–10, Duration1–10, Start/Finish1–10, enterprise fields, resource
-availability and assignment custom fields are saved as they were, as are
+Cost1–10, Duration1–10, Start/Finish1–10, enterprise fields and assignment
+custom fields are saved as they were, as are
 custom-field definitions (value lists, formulas, indicators). Fields MPPKit
 writes keep Project's bytes while unchanged: notes stay RTF, value-list
 entries stay linked, baselines keep their timephased data, a recurrence

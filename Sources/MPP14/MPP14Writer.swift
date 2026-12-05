@@ -150,6 +150,8 @@ private enum W {
         static let edlLayout: UInt32 = 0x2640_003D
         static let edlPainted: UInt32 = 0x2640_0024
         static let edlVar2DataSize: UInt32 = 0x10007
+        /// `   214/Props` key for the CV_iew Var2Data length.
+        static let viewVar2DataSize: UInt32 = 0x10001
         /// Gantt timescale: range start, range end and scroll position, as
         /// `u32` tenths of a minute since the MPP epoch.
         static let edlRangeStart: UInt32 = 0x2640_002A
@@ -226,6 +228,24 @@ private struct Editor {
     }
 }
 
+/// Project's resource type is in the fixed metadata, not the field map: the
+/// "work" bit is FixedMeta byte 9 bit 0x02 for Project 2010 and byte 12 bit
+/// 0x10 after it, and Fixed2Meta byte 8 bit 0x10 marks a cost resource. A
+/// work or cost resource also has field 70 = 2 (the rate's unit); a material
+/// one has 8. Project ignores field 70 for the kind itself.
+private func setResourceType(_ row: inout Row, _ type: String, version: Int?) {
+    let project2010 = (version ?? 15) <= 14
+    let workByte = project2010 ? 9 : 12
+    let workMask: UInt8 = project2010 ? 0x02 : 0x10
+    if row.meta.count > workByte {
+        if type == "work" { row.meta[workByte] |= workMask }
+        else { row.meta[workByte] &= ~workMask }
+    }
+    if row.meta2.count > 8 {
+        if type == "cost" { row.meta2[8] |= 0x10 } else { row.meta2[8] &= ~0x10 }
+    }
+}
+
 private func le<T: FixedWidthInteger>(_ v: T) -> [UInt8] {
     withUnsafeBytes(of: v.littleEndian) { Array($0) }
 }
@@ -270,6 +290,7 @@ private final class Session {
     let rscMap: (fm: [UInt32: MPP.FieldItem], bits: [UInt32: MPP.MetaBit])
     let assnMap: (fm: [UInt32: MPP.FieldItem], bits: [UInt32: MPP.MetaBit])
     let relation2010: Bool
+    let applicationVersion: Int?
     let templateStart: [UInt8]?
     let templateStandard: ProjectCalendar?
     let templateFile: MPP14File
@@ -292,6 +313,7 @@ private final class Session {
         rscMap = map(MPP.PropsKey.resourceFieldMap)
         assnMap = map(MPP.PropsKey.assignmentFieldMap)
         relation2010 = file.relationLayoutIs2010
+        applicationVersion = MPP.applicationVersion(root: file.root)
         templateStart = file.props[MPP.PropsKey.projectStartDate]
         templateStandard = file.readCalendars().standard
         templateFile = file
@@ -1029,7 +1051,8 @@ private final class Session {
         rscDataFields.formUnion(MPP.ResourceCustomField.number)
         rscDataFields.formUnion(MPP.ResourceCustomField.date)
         rscDataFields.formUnion(MPP.ResourceCustomField.flag)
-        rscDataFields.formUnion([RF.name, RF.initials, RF.emailAddress, RF.bookingType])
+        rscDataFields.formUnion([RF.name, RF.initials, RF.emailAddress, RF.bookingType,
+                                 RF.materialLabel, RF.availabilityData])
         let rscProtoVars = rsc.vars(of: 0).filter { !rscDataFields.contains($0.field) }
         if !project.resources.isEmpty && rscProtoRow == nil {
             throw MPPError.template("no uid-0 resource record to clone")
@@ -1041,7 +1064,8 @@ private final class Session {
         rscOwned.formUnion(MPP14File.resourceBaselineCost)
         rscOwned.formUnion(W.Rsc.baselineBudget.flatMap { [$0.work, $0.cost] })
         rscOwned.formUnion(W.Rsc.baselineTimephased)
-        rscOwned.formUnion([RF.name, RF.initials, RF.emailAddress, RF.bookingType])
+        rscOwned.formUnion([RF.name, RF.initials, RF.emailAddress, RF.bookingType,
+                            RF.materialLabel, RF.availabilityData])
         rscOwned.formUnion(RF.costRateTables)
         rscOwned.formUnion(MPP.ResourceCustomField.text + MPP.ResourceCustomField.number
                            + MPP.ResourceCustomField.date + MPP.ResourceCustomField.flag)
@@ -1061,6 +1085,10 @@ private final class Session {
             var extra: [(UInt32, [UInt8])] = [(RF.name, MPP.encodeUnicode(res.name))]
             if !res.initials.isEmpty { extra.append((RF.initials, MPP.encodeUnicode(res.initials))) }
             if !res.email.isEmpty { extra.append((RF.emailAddress, MPP.encodeUnicode(res.email))) }
+            if !res.materialLabel.isEmpty { extra.append((RF.materialLabel, MPP.encodeUnicode(res.materialLabel))) }
+            if !res.availability.isEmpty {
+                extra.append((RF.availabilityData, MPP.encodeResourceAvailability(res.availability)))
+            }
             for (n, v) in res.text.sorted(by: { $0.key < $1.key }) {
                 extra.append((MPP.ResourceCustomField.text[n - 1], MPP.encodeUnicode(v)))
             }
@@ -1095,8 +1123,21 @@ private final class Session {
             e.u32(RF.uniqueID, UInt32(res.uid))
             e.u32(RF.id, UInt32(n + 1))
             e.f64(RF.maxUnits, res.maxUnits * W.pctScale)
-            // 8 is Project's material resource; 2 is a work or cost resource.
+            // 8 is the rate unit Project gives a material resource; 2 is a
+            // work or cost resource. The kind itself is in the metadata.
             e.u16(RF.typeFlags, res.type == "material" ? 8 : 2)
+            setResourceType(&e.row, res.type, version: applicationVersion)
+            // The fixed Available From/To mirror the table's first and last
+            // period. An own record keeps them as Project wrote them while the
+            // table is unchanged, so an untouched file reads back byte for byte.
+            if ownRsc[res.uid] == nil || source?.resource(uid: res.uid)?.availability != res.availability {
+                e.ts(RF.availableFrom, res.availability.first?.from)
+                e.ts(RF.availableTo, res.availability.last?.to)
+            }
+            if !res.availability.isEmpty {
+                e.bit(RF.availableFrom, true)
+                e.bit(RF.availableTo, true)
+            }
             let rCost = res.cost, rActual = res.actualCost
             e.f64(RF.cost, rCost * 100)
             e.f64(RF.actualCost, rActual * 100)
@@ -1137,6 +1178,12 @@ private final class Session {
                 }
                 if res.baselines.projectSlots == was.baselines.projectSlots {
                     Self.keepUnchanged(&extra, W.Rsc.baselineTimephased, from: mine)
+                }
+                if res.materialLabel == was.materialLabel {
+                    Self.keepUnchanged(&extra, [RF.materialLabel], from: mine)
+                }
+                if res.availability == was.availability {
+                    Self.keepUnchanged(&extra, [RF.availabilityData], from: mine)
                 }
             }
             for (field, _) in extra { e.bit(field, true) }
@@ -1257,6 +1304,7 @@ private final class Session {
         // ---- view state ----------------------------------------------------------
         retargetGanttScroll(to: project.start)
         refreshGanttRows(project.tasks.map(\.uid), start: pStart, finish: pFinish)
+        writeTimeline(project)
 
         // ---- what Project has no field for, in custom properties ---------------
         // Project drops root streams it doesn't know when it saves, but keeps
@@ -1970,6 +2018,48 @@ private final class Session {
         }
     }
 
+    /// Display on Timeline: update the view's own `<tskSet>` so the tasks on
+    /// the plan's timeline are the ones the model says, keeping the bar format
+    /// of a task already there (#1140). A template without timeline data is
+    /// left as it is: the file has no timeline view to show them on.
+    func writeTimeline(_ project: Project) {
+        let base = "\(W.View.storage)/CV_iew"
+        guard let vm = root.streamIfPresent(path: "\(base)/VarMeta"),
+              let vd = root.streamIfPresent(path: "\(base)/Var2Data") else { return }
+        let parsed = MPP.parseVarMeta(vm)
+        guard let entry = parsed.entries.first(where: { $0.field & 0xFFFF == MPP14Timeline.field }) else { return }
+        let old = MPP.readVar(vd, offset: entry.offset)
+        guard !old.isEmpty else { return }
+        let xml = MPP.decodeUnicode(old)
+        guard let updated = MPP14Timeline.updated(xml, tasks: project.tasks), updated != xml else { return }
+        let blob = MPP.encodeUnicode(updated)
+
+        var meta = BinaryWriter()
+        meta.append(Array(vm.prefix(24)))
+        var data = BinaryWriter()
+        for e in parsed.entries {
+            let payload = e.offset == entry.offset ? blob : MPP.readVar(vd, offset: e.offset)
+            meta.u32(UInt32(e.uid))
+            meta.u32(UInt32(data.count))
+            meta.u16(UInt16(e.field & 0xFFFF))
+            meta.u16(e.fieldClass)
+            data.u32(UInt32(payload.count))
+            data.append(payload)
+        }
+        meta.patchU32(at: 8, UInt32(parsed.entries.count))
+        meta.patchU32(at: 20, UInt32(data.count))
+        root.setStream(path: "\(base)/VarMeta", meta.bytes)
+        root.setStream(path: "\(base)/Var2Data", data.bytes)
+        // The view storage's Props gates the Var2Data read at its declared length.
+        if let vp = root.streamIfPresent(path: "\(W.View.storage)/Props") {
+            var p = MPP.parseProps(vp)
+            if p.values[W.View.viewVar2DataSize] != nil {
+                p.values[W.View.viewVar2DataSize] = le(UInt32(data.count))
+                root.setStream(path: "\(W.View.storage)/Props", MPP.buildProps(p))
+            }
+        }
+    }
+
     // MARK: The Entry table's columns
 
     /// The app's columns into Project's Entry table, so the file opens in
@@ -2441,8 +2531,9 @@ private struct CalendarBuild {
         }
         // The Standard calendar's own definition.
         if let std = project.calendar,
-           !(std.week.isEmpty && std.exceptions.isEmpty && table.payload(uid: stdUID, field: MPP.CalendarVar.data) == nil) {
-            define(uid: stdUID, week: std.week, exceptions: std.exceptions)
+           !(std.week.isEmpty && std.exceptions.isEmpty && std.workWeeks.isEmpty
+             && table.payload(uid: stdUID, field: MPP.CalendarVar.data) == nil) {
+            define(uid: stdUID, week: std.week, exceptions: std.exceptions, workWeeks: std.workWeeks)
         }
         // Additional base calendars. A file saved over itself already has them:
         // each is matched by its uid, which is what tasks and resources refer
@@ -2459,9 +2550,10 @@ private struct CalendarBuild {
                     if uidByName[baseNames[cal.uid] ?? ""] == cal.uid { uidByName[baseNames[cal.uid] ?? ""] = nil }
                 }
                 if !cal.name.isEmpty { uidByName[cal.name] = cal.uid }
-                if !(cal.week.isEmpty && cal.exceptions.isEmpty
+                if !(cal.week.isEmpty && cal.exceptions.isEmpty && cal.workWeeks.isEmpty
                      && table.payload(uid: cal.uid, field: MPP.CalendarVar.data) == nil) {
-                    define(uid: cal.uid, week: cal.week, exceptions: cal.exceptions)
+                    define(uid: cal.uid, week: cal.week, exceptions: cal.exceptions,
+                           workWeeks: cal.workWeeks)
                 }
                 continue
             }
@@ -2471,9 +2563,10 @@ private struct CalendarBuild {
             }
             if let uid = uidByName[cal.name] {
                 // Standard's definition is the project calendar's, set above.
-                if uid != stdUID, !(cal.week.isEmpty && cal.exceptions.isEmpty
+                if uid != stdUID, !(cal.week.isEmpty && cal.exceptions.isEmpty && cal.workWeeks.isEmpty
                                     && table.payload(uid: uid, field: MPP.CalendarVar.data) == nil) {
-                    define(uid: uid, week: cal.week, exceptions: cal.exceptions)
+                    define(uid: uid, week: cal.week, exceptions: cal.exceptions,
+                           workWeeks: cal.workWeeks)
                 }
                 continue
             }
@@ -2489,8 +2582,10 @@ private struct CalendarBuild {
             row.rec2 = rec2
             rows.append(row)
             vars.append((uid, MPP.CalendarVar.name, MPP.encodeUnicode(cal.name)))
-            if !cal.week.isEmpty || !cal.exceptions.isEmpty {
-                vars.append((uid, MPP.CalendarVar.data, CalendarData.build(week: cal.week, exceptions: cal.exceptions)))
+            if !cal.week.isEmpty || !cal.exceptions.isEmpty || !cal.workWeeks.isEmpty {
+                vars.append((uid, MPP.CalendarVar.data,
+                             CalendarData.build(week: cal.week, exceptions: cal.exceptions,
+                                                workWeeks: cal.workWeeks)))
             }
             patchMeta(uid: uid)
         }
@@ -2507,13 +2602,16 @@ private struct CalendarBuild {
 
     /// A base calendar's definition: the file's own bytes while they say
     /// the same, else a new blob.
-    mutating func define(uid: Int, week: [Int: [ClosedRange<Int>]?], exceptions: [CalendarException]) {
+    mutating func define(uid: Int, week: [Int: [ClosedRange<Int>]?],
+                         exceptions: [CalendarException],
+                         workWeeks: [CalendarWorkWeek] = []) {
         if let was = table.payload(uid: uid, field: MPP.CalendarVar.data),
            vars.contains(where: { $0.uid == uid && $0.field == MPP.CalendarVar.data && $0.payload == was }) {
             let read = CalendarData.parse(was)
-            if read.week == week && read.exceptions == exceptions { return }
+            if read.week == week && read.exceptions == exceptions
+                && read.workWeeks == workWeeks { return }
         }
-        setData(uid: uid, CalendarData.build(week: week, exceptions: exceptions))
+        setData(uid: uid, CalendarData.build(week: week, exceptions: exceptions, workWeeks: workWeeks))
     }
 
     mutating func setData(uid: Int, _ blob: [UInt8]) {
@@ -2564,10 +2662,12 @@ private struct CalendarBuild {
             var data = read ? table.payload(uid: cal.uid, field: MPP.CalendarVar.data) : nil
             if let d = data {
                 let was = CalendarData.parse(d)
-                if was.week != cal.week || was.exceptions != cal.exceptions { data = nil }
+                if was.week != cal.week || was.exceptions != cal.exceptions
+                    || was.workWeeks != cal.workWeeks { data = nil }
             }
-            if data == nil, !cal.week.isEmpty || !cal.exceptions.isEmpty {
-                data = CalendarData.build(week: cal.week, exceptions: cal.exceptions)
+            if data == nil, !cal.week.isEmpty || !cal.exceptions.isEmpty || !cal.workWeeks.isEmpty {
+                data = CalendarData.build(week: cal.week, exceptions: cal.exceptions,
+                                          workWeeks: cal.workWeeks)
             }
             if let name { vars.append((uid, MPP.CalendarVar.name, name)) }
             if let data { vars.append((uid, MPP.CalendarVar.data, data)) }

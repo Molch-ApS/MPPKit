@@ -384,6 +384,9 @@ public struct ProjectTask: Identifiable, Equatable, Sendable {
     /// calendar (or the project's) even when its resources have calendars of
     /// their own (#685).
     public var ignoreResourceCalendars: Bool = false
+    /// Display on Timeline: whether the plan's timeline shows this task. Project
+    /// keeps it with the Gantt view, not in the task's record (#1140).
+    public var displayOnTimeline: Bool = false
     /// Resource levelling delay, in minutes; 0 by default. `levelingDelayUnits`
     /// says whether the minutes count wall-clock time ("ed", elapsed days) or
     /// working time ("d").
@@ -510,12 +513,17 @@ public struct CalendarException: Equatable, Sendable {
     /// Working hours on these days, as `startMinute...endMinute` ranges; empty
     /// for a non-working exception (a holiday).
     public var working: [ClosedRange<Int>] = []
+    /// Project's recurrence pattern, when the exception repeats inside its
+    /// range rather than covering every day from `start` to `finish`.
+    public var recurrence: CalendarRecurrence?
 
-    public init(start: Date, finish: Date? = nil, name: String = "", working: [ClosedRange<Int>] = []) {
+    public init(start: Date, finish: Date? = nil, name: String = "", working: [ClosedRange<Int>] = [],
+                recurrence: CalendarRecurrence? = nil) {
         self.start = start
         self.finish = finish
         self.name = name
         self.working = working
+        self.recurrence = recurrence
     }
 
     /// A holiday rather than changed working hours.
@@ -550,6 +558,9 @@ public struct ProjectCalendar: Equatable, Sendable {
     /// The holiday sets the calendar follows. Their days are written into
     /// `exceptions` (see `syncHolidays`).
     public var holidays: [HolidaySelection] = []
+    /// Named work weeks: a date range in which this calendar follows another
+    /// week. They override the normal week but not an exception on a day.
+    public var workWeeks: [CalendarWorkWeek] = []
 
     public init(name: String = "Standard",
                 week: [Int: [ClosedRange<Int>]?] = [:],
@@ -603,6 +614,24 @@ public struct SharingLink: Equatable, Sendable {
     }
 }
 
+/// One row of a resource's availability table: Project's Available From,
+/// Available To and Units. Between rows, and outside every row, the resource
+/// is not available.
+public struct ResourceAvailability: Equatable, Sendable, Codable {
+    /// The first moment the resource is available.
+    public var from: Date
+    /// The last moment it is available, to the minute as Project stores it.
+    public var to: Date
+    /// 1.0 means 100%; this overrides Max Units while the row applies.
+    public var units: Double
+
+    public init(from: Date, to: Date, units: Double) {
+        self.from = from
+        self.to = to
+        self.units = units
+    }
+}
+
 public struct Resource: Identifiable, Equatable, Sendable {
     public var uid: Int
     /// Project's `ID` column.
@@ -612,10 +641,16 @@ public struct Resource: Identifiable, Equatable, Sendable {
     public var email: String = ""
     /// 1.0 means 100%.
     public var maxUnits: Double = 1.0
-    /// `work`, `material` or `cost` (read from the file; a cost resource reads
-    /// as `work` without rates). The writer writes `material`; `cost` has no
-    /// value read from the format yet, so it is written as a work resource.
+    /// `work`, `material` or `cost`. A material resource carries a
+    /// `materialLabel` such as "ton"; a cost resource is paid for its cost
+    /// alone. Read and written in both MPP14 and MSPDI.
     public var type: String = "work"
+    /// A material resource's unit of measure, Project's Material Label.
+    public var materialLabel: String = ""
+    /// Project's resource availability table: the periods the resource works,
+    /// and at what units. Empty means it is available at Max Units for all
+    /// time, as a resource with no table is.
+    public var availability: [ResourceAvailability] = []
     /// Whether levelling may delay this resource's assignments. On by default.
     public var canLevel: Bool = true
     /// Committed (the default) or proposed.

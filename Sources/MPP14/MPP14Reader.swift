@@ -265,6 +265,10 @@ public final class MPP14File {
             MPP.decodeTimestamp($0, offset: 0)
         }
         project.tasks = tasks
+        let timeline = MPP14Timeline.flags(root: root)
+        for i in project.tasks.indices {
+            project.tasks[i].displayOnTimeline = timeline[project.tasks[i].uid] ?? false
+        }
         for i in project.tasks.indices where !project.tasks[i].manual {
             if let gaps = splits[project.tasks[i].uid] { project.tasks[i].splits = gaps }
         }
@@ -688,6 +692,7 @@ public final class MPP14File {
         let k = EntityClass(root: root, storage: "\(MPP.projectStorage)/TBkndRsc",
                             metaSize: MPP.resourceMetaSize, meta2Size: 53,
                             propsKey: MPP.PropsKey.resourceFieldMap, props: props)
+        let version = MPP.applicationVersion(root: root)
         var out: [Resource] = []
         for i in 0..<k.records.count {
             if k.records[i].count <= 100 { continue }
@@ -700,18 +705,44 @@ public final class MPP14File {
             r.rowID = Int(k.u32(i, MPP.ResourceField.id) ?? 0)
             r.initials = k.text(Int(uid), MPP.ResourceField.initials)
             r.email = k.text(Int(uid), MPP.ResourceField.emailAddress)
+            r.materialLabel = k.text(Int(uid), MPP.ResourceField.materialLabel)
             let maxUnits = k.f64(i, MPP.ResourceField.maxUnits)
             let units = (maxUnits ?? MPP.percentScale) / MPP.percentScale
             r.maxUnits = (units * 10_000).rounded() / 10_000
             if let cal = k.i32(i, MPP.ResourceField.calendarUID), cal > 0 { r.calendarUID = Int(cal) }
             r.guid = k.bytes(i, MPP.ResourceField.guid, count: 16) ?? []
-            if k.u16(i, MPP.ResourceField.typeFlags) == 8 { r.type = "material" }
+            // Project marks the type in its fixed metadata, not the field
+            // map: the work bit moved from FixedMeta byte 9 to 12 after
+            // Project 2010, and Fixed2Meta byte 8 bit 0x10 means cost. Field
+            // 70 only names the rate's unit (8 for material, 2 for the rest),
+            // and is the fallback when a file carries no CompObj version.
+            let meta = i < k.metas.count ? k.metas[i] : []
+            let meta2 = i < k.metas2.count ? k.metas2[i] : []
+            let isWork: Bool
+            if let version, version <= 14 {
+                isWork = meta.count > 9 && meta[9] & 0x02 != 0
+            } else if version != nil {
+                isWork = meta.count > 12 && meta[12] & 0x10 != 0
+            } else {
+                isWork = k.u16(i, MPP.ResourceField.typeFlags) != 8
+            }
+            let isCost = meta2.count > 8 && meta2[8] & 0x10 != 0
+            r.type = isCost ? "cost" : (isWork ? "work" : "material")
             r.canLevel = k.flag(i, MPP.ResourceField.canLevel, default: true)
             if let raw = k.varBytes(Int(uid), MPP.ResourceField.bookingType), raw.count >= 2,
                BinaryReader(raw).u16(at: 0) == 1 {
                 r.bookingType = .proposed
             }
             r.costRateTables = Self.readCostRateTables(k, i: i, uid: Int(uid))
+            if let raw = k.varBytes(Int(uid), MPP.ResourceField.availabilityData) {
+                r.availability = MPP.resourceAvailability(raw)
+            }
+            // A file that stores only the fixed dates still has one period.
+            if r.availability.isEmpty,
+               let from = k.timestamp(i, MPP.ResourceField.availableFrom),
+               let to = k.timestamp(i, MPP.ResourceField.availableTo) {
+                r.availability = [ResourceAvailability(from: from, to: to, units: r.maxUnits)]
+            }
             r.accrueAt = MPP.accrual(k.u16(i, MPP.ResourceField.accrueAt))
             r.cost = (k.f64(i, MPP.ResourceField.cost) ?? 0) / 100
             r.actualCost = (k.f64(i, MPP.ResourceField.actualCost) ?? 0) / 100

@@ -3,6 +3,53 @@
 Each release is also on [GitHub](https://github.com/Molch-ApS/MPPKit/releases),
 with every pull request in it. Releases before 0.6.0 are described only there.
 
+## 0.13.0
+
+### Added
+
+- MPX files, the text format Microsoft Project 98 and earlier exported and
+  that many tools still write, are read into the same `Project` model
+  (roadmap #1146 phase 4): `MPX.project(from:)` reads the file creation
+  record's delimiter and code page (Windows-1252 by default, UTF-8 when
+  marked), currency, default and date/time settings, base calendars with
+  their hours and exceptions, the project header, and the resource and task
+  table definitions, so a file's fields may come in any order. Resources
+  keep their initials, max units, rates, cost per use, accrue-at and base
+  calendar; tasks their outline, duration and units, start and finish,
+  percent complete, constraint and date, priority, milestone, fixed cost,
+  notes and WBS; predecessors their type and lag ("3FS+2d"); assignments
+  their units and work. Dates follow the plan's date order and separator and
+  numbers its decimal separator, and the plan is scheduled after reading as
+  an opened plan is.
+- Display on Timeline (#1140): which tasks a plan's timeline shows. Project
+  keeps it with the Gantt view's own timeline data rather than in the task's
+  record; `ProjectTask.displayOnTimeline` is read from and written back to that
+  data in MPP14, and is carried as MSPDI's `DisplayOnTimeline`. Checked against
+  the view data in `Corpus/mpp14timephasedsegmentsmanualoffsets.mpp` and with a
+  save-and-read-back of a task put on and taken off the timeline.
+- Resource kinds and availability (#1140): a resource's type (`work`,
+  `material` or `cost`) and a material resource's Material Label are read and
+  written in MPP14 and MSPDI. `Resource.availability` holds Project's
+  availability table — Available From, Available To and Units — with the gaps
+  between rows kept; `ResourceLoad` counts each day's capacity at the units
+  the table gives it, so a part-time period or an unavailable day shows in
+  peak load and overallocation. Checked against
+  `Corpus/mpp14availability.mpp` (its three periods and the zero-unit gap
+  rows in field 276) and `Corpus/mpp14resource.mpp` (Concrete, material,
+  label "ton"), and with Project files made through COM that differ in one
+  setting.
+- Calendar patterns (#1140): a calendar exception can repeat as Project's
+  daily, weekly, monthly or yearly pattern inside its date range
+  (`CalendarException.recurrence`, `CalendarRecurrence`), and a calendar can
+  carry named work weeks with their own date range and week
+  (`ProjectCalendar.workWeeks`, `CalendarWorkWeek`). MPP14 reads and writes the
+  pattern words in the calendar blob and the work-week records after its
+  exceptions; MSPDI reads and writes the matching `Exception` fields and
+  `WorkWeeks`. Working-time arithmetic expands both into the days they cover,
+  with an exception still winning inside a work week. Checked against the
+  Project-saved `calendar-recurring-exceptions-project2013` `.mpp` and MSPDI
+  files in MPXJ's corpus.
+
 ## 0.12.0
 
 ### Added
