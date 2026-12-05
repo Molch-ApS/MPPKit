@@ -125,6 +125,15 @@ with every pull request in it. Releases before 0.6.0 are described only there.
   are now read too). Each was checked against plans Project saved for it.
 - A fixed-units task keeps its work when its units change, so its duration
   follows; an effort-driven task keeps its work when a resource is added.
+- Constraints on a summary task follow Project: a Start No Earlier Than moves
+  every task under it, and a Finish No Later Than caps their late dates (the
+  overlap shows as negative slack) without moving their early dates. Project
+  rejects the other constraint types on a summary, so only those two apply.
+  Must Start On and Must Finish On now hold their exact date against a link,
+  as the No Later Than constraints do, and with "Tasks will always honor
+  their constraint dates" off the links win.
+  `Project.constraintConflicts` gives each conflict's task, constraint and the
+  date the links wanted, for the apps to warn with (#685, roadmap #1146).
 
 ## 0.10.0
 

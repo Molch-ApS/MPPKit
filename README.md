@@ -277,9 +277,14 @@ multiple critical paths, the end of every chain is critical. Progress follows
 Project too: finished work has no float and holds nothing back; work under way has its late start at its actual
 start, float only at its finish, and holds its predecessors only to where its
 own work has reached. A fixed-units task keeps its work when its units change,
-and an effort-driven task keeps its work when a resource is added. It leaves
-`SNLT`/`FNLT` conflicts to Project; resource levelling is a separate pass
-(`Project.levelResources`).
+and an effort-driven task keeps its work when a resource is added. Constraints
+hold as Project holds them: `SNLT`/`FNLT` and `MSO`/`MFO` keep their date
+against a link while the plan honours constraint dates, and
+`Project.constraintConflicts` gives the date the links wanted; with the option
+off the links win. On a summary, Project keeps a Start No Earlier Than (it
+moves the subtasks) and a Finish No Later Than (it caps their late dates
+without moving them); it rejects the other constraint types there. Resource
+levelling is a separate pass (`Project.levelResources`).
 
 ### Against Project's own results
 

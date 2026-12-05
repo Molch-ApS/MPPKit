@@ -206,6 +206,24 @@ public enum ConstraintType: String, CaseIterable, Sendable {
     case finishNoLaterThan = "FNLT"
 }
 
+/// A task or summary whose constraint and links disagree: `Scheduler` keeps
+/// the constraint (while the plan honours constraint dates) and holds it at
+/// its constraint date, while the links alone would give it `wantedDate`.
+public struct ConstraintConflict: Equatable, Sendable {
+    public var taskUID: Int
+    /// `SNLT`, `FNLT`, `MSO` or `MFO`.
+    public var constraint: String
+    /// The start (for `SNLT` and `MSO`) or finish (for `FNLT` and `MFO`) the
+    /// links alone would give the task.
+    public var wantedDate: Date
+
+    public init(taskUID: Int, constraint: String, wantedDate: Date) {
+        self.taskUID = taskUID
+        self.constraint = constraint
+        self.wantedDate = wantedDate
+    }
+}
+
 /// Dependency types.
 public enum RelationType: String, CaseIterable, Sendable {
     case finishToFinish = "FF"
@@ -302,10 +320,10 @@ public struct ProjectTask: Identifiable, Equatable, Sendable {
     public var lateStart: Date?
     public var lateFinish: Date?
     /// The earliest dates the network (links and "no earlier than"
-    /// constraints) gives, before a "no later than" constraint pulls the task
-    /// earlier. Total and free slack are measured against these, not `start`/
-    /// `finish`, so a task held earlier than its links shows negative slack.
-    /// Equal to `start`/`finish` for a task with no binding constraint.
+    /// constraints) gives, before a "no later than" or "must" constraint holds
+    /// the task elsewhere. Total and free slack are measured against these, not
+    /// `start`/`finish`, so a task held earlier than its links shows negative
+    /// slack. Equal to `start`/`finish` for a task with no binding constraint.
     public var earlyStart: Date?
     public var earlyFinish: Date?
     /// Total work, in hours.
@@ -674,10 +692,15 @@ public struct Project: Sendable, Equatable {
     /// and the done part stays. Off, a started task stays where it is.
     public var splitsInProgressTasks: Bool = true
     /// Project's "Tasks will always honor their constraint dates" (on by
-    /// default): a Start or Finish No Later Than holds the task at its date
-    /// even when a link would push it later, and the link shows negative
-    /// slack. Off, the links win.
+    /// default): a Start or Finish No Later Than and Must Start/Finish On hold
+    /// the task at its date even when a link would push it later, and the link
+    /// shows negative slack. Off, the links win.
     public var honorsConstraintDates: Bool = true
+    /// The conflicts `Scheduler.schedule` found between a task's constraint and
+    /// the date its links alone would give it, for the app to warn with, in
+    /// task order. Empty when the plan does not honour constraint dates or no
+    /// constraint is pushed by a link.
+    public var constraintConflicts: [ConstraintConflict] = []
     /// Project's "Tasks are critical if slack is less than or equal to", in
     /// days. 0 is Project's default.
     public var criticalSlackDays: Double = 0
