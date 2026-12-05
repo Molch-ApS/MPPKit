@@ -3,6 +3,23 @@
 Each release is also on [GitHub](https://github.com/Molch-ApS/MPPKit/releases),
 with every pull request in it. Releases before 0.6.0 are described only there.
 
+## Unreleased
+
+### Added
+
+- Shared resource pools (roadmap #1146 phase 3): a sharer plan's link to its
+  pool — the pool's path and whether the pool or the sharer takes precedence —
+  is read and written from MPP14 (`Project.sharingLink`, `SharingLink`).
+  `Project.sharingResources(from:precedence:)` matches a sharer's resources to
+  the pool's by name, moves the sharer's assignments onto the pool's resource
+  ids and settles a resource both define by the chosen precedence, and
+  `Project.poolLoad(sharers:)` adds every sharer's work against each pool
+  resource, so over-allocation across plans shows.
+- MSPDI writes the sharing link in MPPKit's own `SharingLink` element. Project
+  XML has no element for a resource pool, so Project ignores it; the link is
+  kept when MPPKit writes and reads its own XML, and lives in the `.mpp`
+  otherwise.
+
 ## 0.11.0
 
 ### Added

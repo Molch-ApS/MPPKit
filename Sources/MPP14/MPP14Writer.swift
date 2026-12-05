@@ -1147,6 +1147,21 @@ private final class Session {
         if props.values[MPP.PropsKey.levelTo] != nil {
             props.values[MPP.PropsKey.levelTo] = MPP.encodeTimestamp(project.levelTo)
         }
+        // A sharer's pool link. The template's key is replaced, or added when
+        // the template has none; a plan that no longer shares drops it.
+        let poolKey = MPP.PropsKey.resourcePool
+        if let link = project.sharingLink {
+            props.values[poolKey] = MPP.encodeResourcePoolLink(link)
+            if props.typeCodes[poolKey] == nil { props.typeCodes[poolKey] = 0 }
+            if !props.order.contains(poolKey) {
+                let index = props.order.firstIndex { $0 > poolKey } ?? props.order.endIndex
+                props.order.insert(poolKey, at: index)
+            }
+        } else {
+            props.values[poolKey] = nil
+            props.typeCodes[poolKey] = nil
+            props.order.removeAll { $0 == poolKey }
+        }
         if props.values[MPP.PropsKey.statusDate] != nil {
             props.values[MPP.PropsKey.statusDate] = MPP.encodeTimestamp(project.statusDate)
         }

@@ -68,6 +68,8 @@ public enum MPP {
         public static let baselineSaved: UInt32 = 37_753_749
         /// 2010-era only; stale values make Project renumber task uids.
         public static let legacyNextUIDs: UInt32 = 37_748_910
+        /// The resource pool a sharer points at: see `decodeResourcePoolLink`.
+        public static let resourcePool: UInt32 = 37_748_747
         /// Count of base calendars carrying custom working time.
         public static let editedBaseCalendars: UInt32 = 8_388_609
 
@@ -993,6 +995,56 @@ public enum MPP {
         let s = decodeUTF16LE(bytes)
         if let idx = s.firstIndex(of: "\0") { return String(s[s.startIndex..<idx]) }
         return s
+    }
+
+    // MARK: - Resource pool link
+
+    /// The sharer's link to its resource pool as Props key 37748747 holds it:
+    /// an 18-byte header, the 8.3 file name's length and bytes, a 34-byte
+    /// header whose first dword is Project's pool action (1 pool takes
+    /// precedence, 2 sharers take precedence), then the full path as UTF-16.
+    /// Project only uses the 8.3 name on systems without long file names; the
+    /// UTF-16 path after the header is the one it opens.
+    public static func decodeResourcePoolLink(_ data: [UInt8]) -> SharingLink? {
+        guard data.count >= 22 else { return nil }
+        let reader = BinaryReader(data)
+        guard let nameLength = reader.u32(at: 18),
+              Int(nameLength) <= data.count - 22 else { return nil }
+        let header = 22 + Int(nameLength)
+        guard header + 34 < data.count else { return nil }
+        let path = decodeUnicode(Array(data[(header + 34)...]))
+        guard !path.isEmpty else { return nil }
+        let action = reader.u32(at: header) ?? 1
+        return SharingLink(path: path, precedence: action == 2 ? .sharer : .pool)
+    }
+
+    public static func encodeResourcePoolLink(_ link: SharingLink) -> [UInt8] {
+        let name = eightThreeName(link.path)
+        var header = [UInt8](repeating: 0, count: 34)
+        var action = BinaryWriter()
+        action.u32(link.precedence == .pool ? 1 : 2)
+        header.replaceSubrange(0..<4, with: action.bytes)
+
+        var writer = BinaryWriter()
+        writer.append([UInt8](repeating: 0, count: 18))
+        writer.u32(UInt32(name.count))
+        writer.append(name)
+        writer.append(header)
+        writer.append(encodeUnicode(link.path))
+        return writer.bytes
+    }
+
+    /// The `POOL.MPP` form of a path's last component, for the short-name slot
+    /// a pre-long-file-name Project read. Non-ASCII bytes become `_`.
+    private static func eightThreeName(_ path: String) -> [UInt8] {
+        let last = path.split(whereSeparator: { $0 == "\\" || $0 == "/" || $0 == ":" })
+            .last.map(String.init) ?? "POOL.MPP"
+        let pieces = last.split(separator: ".", omittingEmptySubsequences: false)
+        let stem = String(pieces.first ?? "POOL")
+        let suffix = pieces.count > 1 ? String(pieces[1]) : "MPP"
+        var name = String(stem.prefix(8)).uppercased()
+        if !suffix.isEmpty { name += "." + String(suffix.prefix(3)).uppercased() }
+        return name.utf8.map { $0 < 0x80 ? $0 : 0x5F }
     }
 }
 

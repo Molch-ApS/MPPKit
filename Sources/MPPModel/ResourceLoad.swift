@@ -390,6 +390,79 @@ private func peak(_ intervals: [LoadInterval], from: Date, to: Date) -> Double {
     return highest
 }
 
+/// A resource pool's load: every pool resource's work over all its sharers.
+public extension Project {
+
+    /// Each pool resource's load day by day across every sharer, keyed by the
+    /// resource's `uid`.
+    ///
+    /// A resource is shared work: two plans that each book Ana for a full day
+    /// put sixteen hours against one eight-hour day, and Project reports her
+    /// overallocated. Each sharer is laid out through `sharingResources(from:)`
+    /// first so its assignments land on the pool's resource uids. The pool
+    /// plan itself is counted too when it has assignments of its own, as
+    /// Project's pool shows those alongside the sharers'. `units` adds each
+    /// plan's peak for the day, an upper bound when two plans' peaks fall at
+    /// different moments; the overallocated flag follows the work and capacity.
+    func poolLoad(sharers: [Project]) -> [Int: [ResourceLoadDay]] {
+        var out: [Int: [ResourceLoadDay]] = [:]
+        for resource in resources {
+            out[resource.uid] = poolLoad(of: resource, sharers: sharers)
+        }
+        return out
+    }
+
+    /// One pool resource's load day by day across every sharer, from its
+    /// first booked day to its last.
+    func poolLoad(of resource: Resource, sharers: [Project]) -> [ResourceLoadDay] {
+        var work: [Int: Double] = [:]
+        var units: [Int: Double] = [:]
+        var working: [Int: Int] = [:]
+        var first: Date?
+        var last: Date?
+
+        func add(_ days: [ResourceLoadDay]) {
+            for day in days {
+                let number = MPPTime.dayNumber(day.date)
+                work[number, default: 0] += day.workMinutes
+                units[number, default: 0] += day.units
+                working[number] = max(working[number] ?? 0, day.workingMinutes)
+                first = min(first ?? day.date, day.date)
+                last = max(last ?? day.date, day.date)
+            }
+        }
+
+        add(dailyLoad(of: resource))
+        for sharer in sharers {
+            let shared = sharer.sharingResources(from: self, precedence: .pool)
+            if let pooled = shared.resource(uid: resource.uid) {
+                add(shared.dailyLoad(of: pooled))
+            }
+        }
+
+        guard let from = first, let to = last else { return [] }
+        let time = ownWorkingTime(of: resource) ?? WorkingTime(calendar: calendar)
+        let resourceCapacity = capacity(of: resource)
+        var out: [ResourceLoadDay] = []
+        var day = MPPTime.startOfDay(from)
+        let finalDay = MPPTime.startOfDay(to)
+        var guardCount = 0
+        while day <= finalDay, guardCount < 36_600 {
+            let number = MPPTime.dayNumber(day)
+            let workingMinutes = working[number]
+                ?? time.ranges(on: day).reduce(0) { $0 + $1.upperBound - $1.lowerBound }
+            out.append(ResourceLoadDay(date: day,
+                                       workMinutes: work[number] ?? 0,
+                                       workingMinutes: workingMinutes,
+                                       capacityMinutes: Double(workingMinutes) * resourceCapacity,
+                                       units: units[number] ?? 0))
+            day = MPPTime.adding(days: 1, to: day)
+            guardCount += 1
+        }
+        return out
+    }
+}
+
 /// The intervals merged into stretches of constant units, adjacent stretches
 /// of the same units joined.
 private func spans(of intervals: [LoadInterval]) -> [ResourceLoadSpan] {

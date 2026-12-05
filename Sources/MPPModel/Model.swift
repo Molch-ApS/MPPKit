@@ -495,6 +495,31 @@ public struct ProjectCalendar: Equatable, Sendable {
     }
 }
 
+/// Which side's resource details win when a sharer and its pool both define a
+/// resource with the same name. Project's Share Resources dialog calls these
+/// "Pool takes precedence" and "Sharer takes precedence".
+public enum SharingPrecedence: String, Equatable, Sendable, CaseIterable {
+    case pool
+    case sharer
+
+    /// Project's `pjPoolTakesPrecedence`.
+    public static let poolTakesPrecedence = SharingPrecedence.pool
+    /// Project's `pjSharersTakePrecedence`.
+    public static let sharerTakesPrecedence = SharingPrecedence.sharer
+}
+
+/// A sharer plan's link to the resource pool that owns its resources: the
+/// pool's file path and which side wins a resource both plans define.
+public struct SharingLink: Equatable, Sendable {
+    public var path: String
+    public var precedence: SharingPrecedence
+
+    public init(path: String, precedence: SharingPrecedence = .pool) {
+        self.path = path
+        self.precedence = precedence
+    }
+}
+
 public struct Resource: Identifiable, Equatable, Sendable {
     public var uid: Int
     /// Project's `ID` column.
@@ -597,6 +622,9 @@ public struct Project: Sendable, Equatable {
     public var relations: [Relation] = []
     public var resources: [Resource] = []
     public var assignments: [Assignment] = []
+    /// The resource pool this sharer plan points at, if it shares one. A pool
+    /// plan has no link of its own: its sharers point at it.
+    public var sharingLink: SharingLink?
     /// The Standard calendar. The writer applies any week or exception edits.
     public var calendar: ProjectCalendar?
     /// Additional base calendars.

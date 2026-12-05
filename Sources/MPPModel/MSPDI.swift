@@ -35,6 +35,15 @@ public enum MSPDI {
         x.leaf("SaveVersion", "14")
         x.leaf("Name", p.title)
         x.leaf("Title", p.title)
+        // MSPDI has no element for a resource pool link (Project keeps it only
+        // in the .mpp). This one carries it through MPPKit's own XML round
+        // trip; Project ignores the element and drops the link on import.
+        if let link = p.sharingLink {
+            x.open("SharingLink")
+            x.leaf("Path", link.path)
+            x.leaf("Precedence", link.precedence == .pool ? "1" : "2")
+            x.close("SharingLink")
+        }
         if let v = p.author { x.leaf("Author", v) }
         if let v = p.company { x.leaf("Company", v) }
         if let v = p.manager { x.leaf("Manager", v) }
@@ -279,6 +288,12 @@ public enum MSPDI {
         p.manager = tree["Manager"]
         p.finish = dateOf(tree["FinishDate"])
         p.statusDate = dateOf(tree["StatusDate"])
+        if let link = tree.child("SharingLink"), let path = link["Path"], !path.isEmpty {
+            let value = link["Precedence"]?.lowercased()
+            let precedence: SharingPrecedence = value == "2" || value == "sharer" || value == "sharers"
+                ? .sharer : .pool
+            p.sharingLink = SharingLink(path: path, precedence: precedence)
+        }
         if let v = tree["MinutesPerDay"].flatMap(Int.init), v > 0 { p.minutesPerDay = v }
         if let v = tree["MinutesPerWeek"].flatMap(Int.init), v > 0 { p.minutesPerWeek = v }
         if let v = tree["DaysPerMonth"].flatMap(Int.init), v > 0 { p.daysPerMonth = v }

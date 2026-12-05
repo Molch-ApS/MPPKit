@@ -236,6 +236,15 @@ allow. An assignment's work is spread over its working days on its resource's
 calendar and its task's calendar where it has one, flat where the model has no
 contour.
 
+Shared resource pools are read and written (`.mpp`; MSPDI has no element for
+one, so MPPKit writes its own and Project ignores it). `Project.sharingLink`
+holds a sharer's pool path and whether the pool or the sharer takes precedence.
+`Project.sharingResources(from:precedence:)` matches the sharer's resources to
+the pool's by name, remaps its assignments to the pool's resources and settles
+a resource both define by the chosen precedence, and `Project.poolLoad(sharers:)`
+adds every sharer's work against each pool resource so over-allocation across
+plans shows.
+
 Not yet modelled (kept on save, but not read into `Project` or recalculated):
 outline codes, hyperlinks, recurring tasks, and timephased assignment contours
 beyond flat. Split tasks are read with

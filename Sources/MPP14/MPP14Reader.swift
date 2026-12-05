@@ -261,6 +261,7 @@ public final class MPP14File {
         project.defaultCalendar = props.text(MPP.PropsKey.defaultCalendarName)
         project.currencySymbol = props.text(MPP.PropsKey.currencySymbol)
         project.currencyCode = props.text(MPP.PropsKey.currencyCode)
+        project.sharingLink = props[MPP.PropsKey.resourcePool].flatMap(MPP.decodeResourcePoolLink)
 
         project.minutesPerDay = minutesPerDay
         project.inferSplitGaps()
