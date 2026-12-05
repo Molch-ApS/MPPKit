@@ -34,6 +34,112 @@ extension Project {
 
     public var nextTaskUID: Int { (tasks.map(\.uid).max() ?? 0) + 1 }
 
+    /// Add a recurring task, as Project's Insert › Recurring Task does: a
+    /// summary task called `name` whose children are the occurrences of
+    /// `pattern`, each `duration` project days long. Occurrences are scheduled
+    /// on the project calendar, and a non-working nominal date moves to the
+    /// next working moment while its "start no earlier than" stays on the
+    /// nominal date. Returns the summary's uid; call `Scheduler.schedule`
+    /// afterwards to lay the new tasks into the rest of the plan.
+    @discardableResult
+    public mutating func addRecurringTask(name: String, duration: Double,
+                                         pattern: RecurrencePattern) -> Int {
+        var pattern = pattern
+        pattern.durationDays = max(0, duration)
+        if pattern.durationUnits.isEmpty { pattern.durationUnits = "d" }
+        if pattern.sequence <= 0 {
+            pattern.sequence = (tasks.compactMap { $0.recurrence?.sequence }.max() ?? 0) + 1
+        }
+        var summary = ProjectTask(uid: nextTaskUID, name: name)
+        summary.outlineLevel = 1
+        summary.summary = true
+        summary.taskType = TaskType.fixedDuration.rawValue
+        summary.durationUnits = "d"
+        summary.recurrence = pattern
+        tasks.append(summary)
+        normalizeOutline()
+        replaceOccurrences(of: summary.uid, pattern: pattern)
+        return summary.uid
+    }
+
+    /// Edit a recurring task's pattern and regenerate its occurrences, as
+    /// Project does. The pattern's duration and units decide the new
+    /// occurrences; the summary's own name is unchanged.
+    public mutating func setRecurrence(_ pattern: RecurrencePattern, of uid: Int) {
+        guard let i = tasks.firstIndex(where: { $0.uid == uid }), tasks[i].recurrence != nil else { return }
+        var pattern = pattern
+        if pattern.sequence <= 0 { pattern.sequence = tasks[i].recurrence?.sequence ?? 0 }
+        if pattern.sequence <= 0 {
+            pattern.sequence = (tasks.compactMap { $0.recurrence?.sequence }.max() ?? 0) + 1
+        }
+        tasks[i].recurrence = pattern
+        tasks[i].taskType = TaskType.fixedDuration.rawValue
+        replaceOccurrences(of: uid, pattern: pattern)
+    }
+
+    /// Regenerate the occurrences of a recurring task from the pattern it
+    /// already carries.
+    public mutating func regenerateRecurringTask(_ uid: Int) {
+        guard let pattern = tasks.first(where: { $0.uid == uid })?.recurrence else { return }
+        setRecurrence(pattern, of: uid)
+    }
+
+    /// Replace a recurring summary's occurrence subtasks.
+    private mutating func replaceOccurrences(of summaryUID: Int, pattern: RecurrencePattern) {
+        guard let i = tasks.firstIndex(where: { $0.uid == summaryUID }) else { return }
+        let level = tasks[i].outlineLevel
+        var end = i + 1
+        while end < tasks.count, tasks[end].outlineLevel > level { end += 1 }
+        let gone = Set(tasks[i + 1..<end].map(\.uid))
+        if !gone.isEmpty {
+            tasks.removeSubrange(i + 1..<end)
+            relations.removeAll { gone.contains($0.predUID) || gone.contains($0.succUID) }
+            assignments.removeAll { gone.contains($0.taskUID) }
+        }
+
+        var dates = recurrenceDates(pattern)
+        if dates.isEmpty { dates = [MPPTime.startOfDay(pattern.start)] }
+        if var stored = tasks[i].recurrence {
+            stored.occurrences = dates.count
+            // Project records the last nominal date even when the pattern ends
+            // after a count; an end-by-date keeps the user's date.
+            if !stored.useEndDate || stored.finish == nil { stored.finish = dates.last }
+            tasks[i].recurrence = stored
+        }
+        var uid = (tasks.map(\.uid).max() ?? 0) + 1
+        var occurrences: [ProjectTask] = []
+        occurrences.reserveCapacity(dates.count)
+        for (n, nominal) in dates.enumerated() {
+            let times = recurrenceOccurrence(nominal, pattern)
+            var task = ProjectTask(uid: uid, name: "\(tasks[i].name) \(n + 1)",
+                                   start: times.start, finish: times.finish)
+            uid += 1
+            task.outlineLevel = level + 1
+            task.parentUID = summaryUID
+            task.durationDays = max(0, pattern.durationDays)
+            task.durationUnits = pattern.durationUnits
+            task.milestone = task.durationDays == 0
+            task.constraint = "SNET"
+            task.constraintDate = recurrenceMoment(nominal, pattern)
+            task.priority = 1_000
+            occurrences.append(task)
+        }
+        tasks.insert(contentsOf: occurrences, at: i + 1)
+        normalizeOutline()
+
+        guard let si = tasks.firstIndex(where: { $0.uid == summaryUID }) else { return }
+        let children = tasks[(si + 1)..<min(tasks.count, si + 1 + occurrences.count)]
+        if let start = children.compactMap(\.start).min(),
+           let finish = children.compactMap(\.finish).max() {
+            tasks[si].start = start
+            tasks[si].finish = finish
+            let minutes = WorkingTime(calendar: calendar).minutes(from: start, to: finish)
+            tasks[si].durationDays = (Double(minutes) / Double(minutesPerDay) * 10_000).rounded() / 10_000
+        }
+        tasks[si].milestone = false
+        normalizeOutline()
+    }
+
     /// Insert a task below `uid` (after its subtree, at its level), or at the
     /// end when `uid` is nil. Returns the new task's uid.
     @discardableResult

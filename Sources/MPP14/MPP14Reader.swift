@@ -581,6 +581,10 @@ public final class MPP14File {
                 guard let raw = k.varBytes(Int(uid), id), raw.count >= 22, raw[0] == 0x01 else { continue }
                 task.outlineCodeValues[n + 1] = Array(raw[6..<22])
             }
+            if let raw = k.varBytes(Int(uid), MPP.TaskField.recurringData),
+               let pattern = MPP14Recurrence.decode(raw, tenthsPerDay: tenthsPerDay) {
+                task.recurrence = pattern
+            }
             if let raw = k.varBytes(Int(uid), MPP.TaskField.notes), !raw.isEmpty {
                 task.notes = MPP14File.decodeRTFNotes(raw)
             }

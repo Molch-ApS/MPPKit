@@ -160,6 +160,27 @@ public enum MSPDI {
             if let c = t.calendar, let uid = calendarUIDs[c] { x.leaf("CalendarUID", "\(uid)") }
             x.leaf("Type", "\(["fixed_units": 0, "fixed_duration": 1, "fixed_work": 2][t.taskType] ?? 0)")
             x.leaf("EffortDriven", t.effortDriven ? "1" : "0")
+            if let r = t.recurrence {
+                x.leaf("Recurring", "1")
+                x.open("RecurringData")
+                x.leaf("RecurrenceType", "\(recurrenceCode(r.frequency))")
+                x.leaf("StartDate", date(r.start))
+                if let f = r.finish { x.leaf("FinishDate", date(f)) }
+                x.leaf("Occurrences", "\(r.occurrences)")
+                x.leaf("UseEndDate", r.useEndDate ? "1" : "0")
+                x.leaf("WorkingDaysOnly", r.workingDaysOnly ? "1" : "0")
+                x.leaf("Frequency", "\(r.interval)")
+                x.leaf("Duration", duration(minutes: Int.clamped(r.durationDays * Double(p.minutesPerDay))))
+                x.leaf("DurationFormat", "\(unitCode(r.durationUnits))")
+                if r.frequency == .weekly { x.leaf("WeeklyDays", "\(recurrenceWeekdayMask(r.weeklyDays))") }
+                if r.frequency == .monthly || r.frequency == .yearly {
+                    x.leaf("Relative", r.relative ? "1" : "0")
+                    x.leaf("DayNumber", "\(r.dayNumber)")
+                    if let d = r.dayOfWeek { x.leaf("DayOfWeek", "\(d)") }
+                    if let m = r.monthNumber { x.leaf("MonthNumber", "\(m)") }
+                }
+                x.close("RecurringData")
+            }
             x.leaf("LevelAssignments", t.levelAssignments ? "1" : "0")
             x.leaf("LevelingCanSplit", t.levelingCanSplit ? "1" : "0")
             let delay = levelingDelayValue(t.levelingDelay, units: t.levelingDelayUnits, p)
@@ -403,6 +424,9 @@ public enum MSPDI {
             if let c = t["CalendarUID"].flatMap(Int.init), c >= 0 { task.calendar = calendarNames[c] }
             task.taskType = ["0": "fixed_units", "1": "fixed_duration", "2": "fixed_work"][t["Type"] ?? "0"] ?? "fixed_units"
             task.effortDriven = t["EffortDriven"] == "1"
+            if let r = t.child("RecurringData") {
+                task.recurrence = recurrencePattern(r, fallbackStart: task.start, minutesPerDay: p.minutesPerDay)
+            }
             task.active = t["Active"].map { $0 == "1" } ?? true
             task.earlyStart = dateOf(t["EarlyStart"])
             task.earlyFinish = dateOf(t["EarlyFinish"])
@@ -645,6 +669,86 @@ public enum MSPDI {
     }
     static func constraintLabel(_ code: Int) -> String {
         ["ASAP", "ALAP", "MSO", "MFO", "SNET", "SNLT", "FNET", "FNLT"][min(max(code, 0), 7)]
+    }
+
+    // Recurring tasks. The pattern travels in a RecurringData element, with
+    // the same words Project's .mpp keeps in its 76-byte recurrence record.
+    static func recurrenceCode(_ f: RecurrenceFrequency) -> Int {
+        [.daily: 1, .weekly: 4, .monthly: 8, .yearly: 16][f] ?? 1
+    }
+
+    static func recurrenceFrequency(_ code: Int) -> RecurrenceFrequency? {
+        [1: .daily, 4: .weekly, 8: .monthly, 16: .yearly][code]
+    }
+
+    /// Sunday is bit 0, as Project's own weekly mask.
+    static func recurrenceWeekdayMask(_ days: Set<Int>) -> Int {
+        days.reduce(0) { $0 | (1 << (max(1, min(7, $1)) - 1)) }
+    }
+
+    static func recurrenceWeekdays(_ s: String) -> Set<Int> {
+        let text = s.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let mask = Int(text) {
+            return Set((1...7).filter { mask & (1 << ($0 - 1)) != 0 })
+        }
+        let names = ["sunday": 1, "monday": 2, "tuesday": 3, "wednesday": 4,
+                     "thursday": 5, "friday": 6, "saturday": 7]
+        var out = Set<Int>()
+        for part in text.split(whereSeparator: { $0 == "," || $0 == " " || $0 == ";" }) {
+            let key = String(part).lowercased()
+            if let day = Int(key), (0...6).contains(day) { out.insert(day + 1) }
+            else if let day = names[key] { out.insert(day) }
+        }
+        return out
+    }
+
+    static func recurrencePattern(_ node: XMLTree, fallbackStart: Date?,
+                                  minutesPerDay: Int) -> RecurrencePattern? {
+        guard let start = (node["StartDate"] ?? node["Start"]).flatMap(parseDate) ?? fallbackStart else {
+            return nil
+        }
+        let typeText = node["RecurrenceType"] ?? node["Type"]
+        let frequency = typeText.flatMap(Int.init).flatMap(recurrenceFrequency)
+            ?? typeText.flatMap(recurrenceFrequency(text:))
+            ?? .daily
+        var pattern = RecurrencePattern(frequency: frequency, start: start)
+        pattern.interval = max(1, node["Frequency"].flatMap(Int.init) ?? node["Interval"].flatMap(Int.init) ?? 1)
+        pattern.finish = (node["FinishDate"] ?? node["EndDate"] ?? node["Finish"]).flatMap(parseDate)
+        pattern.occurrences = max(1, node["Occurrences"].flatMap(Int.init) ?? 1)
+        pattern.useEndDate = node["UseEndDate"].map { $0 == "1" } ?? false
+        pattern.workingDaysOnly = node["WorkingDaysOnly"].map { $0 == "1" } ?? false
+        if let days = node["WeeklyDays"] ?? node["DaysOfWeek"] { pattern.weeklyDays = recurrenceWeekdays(days) }
+        if !node.children("WeeklyDay").isEmpty {
+            pattern.weeklyDays = Set(node.children("WeeklyDay").compactMap { $0["Day"].flatMap(Int.init) }
+                .map { $0 == 0 ? 7 : $0 })
+        }
+        pattern.relative = node["Relative"].map { $0 == "1" } ?? false
+        pattern.dayNumber = max(1, (node["DayNumber"] ?? node["DayOfMonth"] ?? node["MonthDay"])
+            .flatMap(Int.init) ?? 1)
+        if let day = (node["DayOfWeek"] ?? node["MonthItem"]).flatMap(Int.init) {
+            pattern.dayOfWeek = day == 0 ? 1 : day
+        }
+        if let month = (node["MonthNumber"] ?? node["Month"] ?? node["MonthOfYear"]).flatMap(Int.init),
+           (1...12).contains(month) {
+            pattern.monthNumber = month
+        }
+        if let minutes = node["Duration"].flatMap(parseDuration) {
+            pattern.durationDays = Double(minutes) / Double(max(1, minutesPerDay))
+        }
+        if let format = node["DurationFormat"].flatMap(Int.init) {
+            pattern.durationUnits = unitLabel(format) ?? "d"
+        }
+        return pattern
+    }
+
+    static func recurrenceFrequency(text: String) -> RecurrenceFrequency? {
+        switch text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "daily", "day": return .daily
+        case "weekly", "week": return .weekly
+        case "monthly", "month": return .monthly
+        case "yearly", "annual", "year": return .yearly
+        default: return nil
+        }
     }
 
     // Project options, in the codes the MSPDI schema gives them.

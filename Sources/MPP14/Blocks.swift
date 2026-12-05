@@ -264,6 +264,8 @@ public enum MPP {
         /// Var data `u32`: the offset added to the subproject's task unique
         /// IDs here (Project starts at 0x00800000 and adds 0x00400000).
         public static let subprojectTasksUniqueIDOffset: UInt32 = 458
+        /// The recurring-task pattern, var data, 76 bytes (`MPP14Recurrence`).
+        public static let recurringData: UInt32 = 203
     }
 
     /// Resource fields (`0x0C40` class).

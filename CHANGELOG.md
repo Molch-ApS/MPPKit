@@ -39,6 +39,17 @@ with every pull request in it. Releases before 0.6.0 are described only there.
   and links under its insertion task with Project's UID remapping for viewing
   and scheduling. Checked on MPXJ's `mpp14subproject.mpp` and with a master,
   two subprojects and a cross-project link built in Project through COM.
+- Recurring tasks (#28, roadmap #1146): `ProjectTask.recurrence` reads
+  Project's own pattern from an `.mpp` (the 76-byte recurring data, checked
+  byte for byte against the plan Project saved in `Corpus/mpp14recurring.mpp`)
+  and from MSPDI's `RecurringData` element, and writes it back unchanged.
+  `Project.addRecurringTask(name:duration:pattern:)` makes the summary and its
+  occurrences, and `Project.setRecurrence(_:of:)` edits the pattern and
+  regenerates them as Project does: a non-working nominal day moves to the
+  next working moment while its start-no-earlier-than stays on the nominal
+  day, and the daily working-days-only form counts working days on the
+  project calendar. `RecurringTaskTests` checks every pattern against the
+  Project-saved plan.
 
 ### Fixed
 

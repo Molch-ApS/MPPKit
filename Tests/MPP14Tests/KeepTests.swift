@@ -13,9 +13,10 @@ import Foundation
 import MPPKit
 
 /// A file saved over itself keeps what the model does not carry: costs and
-/// rates, hyperlinks, outline codes, recurrence, split work, Cost1-10 and the
-/// rest stay as Project wrote them. Checked on files Project saved (the
-/// corpus from `Tools/ci/fetch-corpus.sh`); skips without one.
+/// rates, hyperlinks, outline codes, split work, Cost1-10 and the rest stay as
+/// Project wrote them, and a recurrence pattern Project wrote stays its own
+/// bytes. Checked on files Project saved (the corpus from
+/// `Tools/ci/fetch-corpus.sh`); skips without one.
 final class KeepTests: XCTestCase {
 
     private static let root = URL(fileURLWithPath: #filePath)
@@ -261,7 +262,11 @@ final class KeepTests: XCTestCase {
         let saved = try save(project, over: template)
         let after = try vars(saved, "TBkndTask")
         for uid in uids {
-            for field: UInt32 in [215, 112, 106, 417, 203] { XCTAssertNil(after[uid]?[field], "task \(uid) field \(field)") }
+            // Recurrence is model data now, so the writer makes it rather than
+            // borrowing it; the fields below are the template's own.
+            for field: UInt32 in [215, 112, 106, 417] {
+                XCTAssertNil(after[uid]?[field], "task \(uid) field \(field)")
+            }
         }
     }
 }

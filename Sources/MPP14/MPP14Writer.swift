@@ -40,8 +40,8 @@ import MPPModel
 /// **Saving over the file a project came from** keeps what the model does not
 /// carry. Each task, resource and assignment still in the project (same uid
 /// and GUID) starts from its own record instead of a prototype, so costs and
-/// rates, hyperlinks, outline codes, recurrence, Cost1-10, Duration1-10 and
-/// every other field the writer does not write stay as Project wrote them.
+/// rates, hyperlinks, outline codes, Cost1-10, Duration1-10 and every other
+/// field the writer does not write stay as Project wrote them.
 /// Owned fields that are unchanged keep Project's own bytes too (notes as RTF,
 /// value-list text, baselines with their timephased data), and so does an
 /// assignment's timephased work, splits included, while its dates, work and
@@ -841,6 +841,20 @@ private final class Session {
                 for (n, v) in task.dateFields.sorted(by: { $0.key < $1.key }) {
                     extra.append((MPP.CustomField.date[n - 1], MPP.encodeTimestamp(v)))
                 }
+                if let pattern = task.recurrence {
+                    let field = F.recurringData
+                    if let was = source?.task(uid: uid), was.recurrence == pattern,
+                       let mine = own.vars[uid] {
+                        // Project's own 76 bytes, with whatever it leaves in
+                        // the words the pattern does not use.
+                        Self.keepUnchanged(&extra, [field], from: mine)
+                    } else {
+                        let tenths = Int.clamped(max(0, pattern.durationDays) * tenthsPerDay)
+                        let last = pattern.finish ?? task.finish ?? pattern.start
+                        extra.append((field, MPP14Recurrence.encode(pattern, durationTenths: tenths,
+                                                                   finishDay: MPPTime.dayNumber(last))))
+                    }
+                }
             }
             for (n, id) in MPP.CustomField.flag.enumerated() {
                 e.bit(id, task?.flags[n + 1] ?? false)
@@ -1441,7 +1455,7 @@ private final class Session {
     /// task's own record is kept as Project wrote it.
     static let ownedTaskVars: Set<UInt32> = {
         let F = MPP.TaskField.self
-        var data = Set<UInt32>([F.notes, F.wbs])
+        var data = Set<UInt32>([F.notes, F.wbs, F.recurringData])
         data.formUnion(MPP.CustomField.text + MPP.CustomField.number + MPP.CustomField.date + MPP.CustomField.flag)
         data.formUnion([F.preleveledStart, F.preleveledFinish, F.earnedValueMethod, F.physicalPercentComplete])
         data.formUnion([F.subprojectTaskID, F.subprojectTaskUniqueID, F.subprojectTasksUniqueIDOffset])
@@ -1457,7 +1471,7 @@ private final class Session {
     ///
     /// When the template is the file the project was read from, each task
     /// starts from its own record rather than a prototype, so what the model
-    /// does not carry (costs, hyperlinks, outline codes, recurrence, Cost1-10,
+    /// does not carry (costs, hyperlinks, outline codes, Cost1-10,
     /// Duration1-10 and the rest) is saved as Project wrote it. A task matches
     /// only on both uid and GUID, so another file used as the template never
     /// lends its data to a task that happens to share a uid. The project

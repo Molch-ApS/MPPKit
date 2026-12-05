@@ -153,6 +153,12 @@ Read and written:
   assignments with units, work and progress;
 - calendars: Standard edits, holidays and exceptions with their own working
   hours, any number of base calendars;
+- recurring tasks: the pattern Project keeps on the summary (daily, weekly,
+  monthly or yearly, its interval, days, start/end or count), and the
+  occurrences it makes. `Project.addRecurringTask(name:duration:pattern:)`
+  builds them, and `Project.setRecurrence(_:of:)` edits the pattern and
+  regenerates them on the project calendar. Both `.mpp` and MSPDI's
+  `RecurringData` carry the pattern;
 - project: title, start/finish, status date, currency, minutes per day/week,
   days per month, default start/finish times, document properties.
 
@@ -160,13 +166,14 @@ Read only: custom-field lookup values (resolved to their text).
 
 Kept when a file is saved over itself: everything else Project wrote. Tasks,
 resources and assignments start from their own records, so cost and rates,
-cost rate tables, outline codes, hyperlinks, recurring tasks, split tasks,
+cost rate tables, outline codes, hyperlinks, split tasks,
 Cost1–10, Duration1–10, Start/Finish1–10, enterprise fields, resource
 availability and assignment custom fields are saved as they were, as are
 custom-field definitions (value lists, formulas, indicators). Fields MPPKit
 writes keep Project's bytes while unchanged: notes stay RTF, value-list
-entries stay linked, baselines keep their timephased data, and an
-assignment keeps its work, its own dates and its timephased work (a
+entries stay linked, baselines keep their timephased data, a recurrence
+pattern keeps Project's own 76 bytes, and an assignment keeps its work, its
+own dates and its timephased work (a
 contour, overtime, a part-time calendar) until its units or its task's
 dates, duration or progress change. `RoundTripTests` saves every file in
 the corpus over itself and reads it back. A split task's
@@ -259,8 +266,8 @@ adds every sharer's work against each pool resource so over-allocation across
 plans shows.
 
 Not yet modelled (kept on save, but not read into `Project` or recalculated):
-outline codes, hyperlinks, recurring tasks, and timephased assignment contours
-beyond flat. Split tasks are read with
+outline codes, hyperlinks, and timephased assignment contours beyond flat.
+Split tasks are read with
 their gaps (`splits`: each after so much work, for so long), which move with
 the task. Not supported: blank task-sheet rows.
 

@@ -109,6 +109,18 @@ public enum MPPTime {
         return String(format: "%04d-%02d-%02d %02d:%02d",
                       c.year ?? 0, c.month ?? 0, c.day ?? 0, c.hour ?? 0, c.minute ?? 0)
     }
+
+    /// The wall-clock year, month (1...12) and day of `date`.
+    public static func yearMonthDay(_ date: Date) -> (year: Int, month: Int, day: Int) {
+        let c = utc.dateComponents([.year, .month, .day], from: date)
+        return (c.year ?? 1, c.month ?? 1, c.day ?? 1)
+    }
+
+    /// Days in a Gregorian month, used by the recurrence rules.
+    public static func daysInMonth(_ year: Int, _ month: Int) -> Int {
+        if month == 2 { return (year % 4 == 0 && year % 100 != 0) || year % 400 == 0 ? 29 : 28 }
+        return [4, 6, 9, 11].contains(month) ? 30 : 31
+    }
 }
 
 
@@ -434,12 +446,19 @@ public struct ProjectTask: Identifiable, Equatable, Sendable {
     /// Another plan this task points at: an inserted subproject, or an
     /// external task from it. Nil otherwise.
     public var subproject: Subproject?
+    /// A recurring task's pattern, on the summary row Project creates for it.
+    /// The occurrences are the summary's child tasks, as Project stores them.
+    public var recurrence: RecurrencePattern?
 
     public var id: Int { uid }
     /// An inserted subproject rather than an external task.
     public var isSubproject: Bool { subproject.map { !$0.external } ?? false }
     /// A task of another plan shown here as a ghost.
     public var isExternalTask: Bool { subproject?.external ?? false }
+    /// Whether this task is the summary of a recurring task.
+    public var isRecurring: Bool { recurrence != nil }
+    /// Project's Recurring flag, in the model's terms: a pattern is present.
+    public var recurring: Bool { recurrence != nil }
 
     public init(uid: Int, name: String = "", start: Date? = nil, finish: Date? = nil) {
         self.uid = uid
