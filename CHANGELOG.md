@@ -7,6 +7,20 @@ with every pull request in it. Releases before 0.6.0 are described only there.
 
 ### Added
 
+- MPX files, the text format Microsoft Project 98 and earlier exported and
+  that many tools still write, are read into the same `Project` model
+  (roadmap #1146 phase 4): `MPX.project(from:)` reads the file creation
+  record's delimiter and code page (Windows-1252 by default, UTF-8 when
+  marked), currency, default and date/time settings, base calendars with
+  their hours and exceptions, the project header, and the resource and task
+  table definitions, so a file's fields may come in any order. Resources
+  keep their initials, max units, rates, cost per use, accrue-at and base
+  calendar; tasks their outline, duration and units, start and finish,
+  percent complete, constraint and date, priority, milestone, fixed cost,
+  notes and WBS; predecessors their type and lag ("3FS+2d"); assignments
+  their units and work. Dates follow the plan's date order and separator and
+  numbers its decimal separator, and the plan is scheduled after reading as
+  an opened plan is.
 - Shared resource pools (roadmap #1146 phase 3): a sharer plan's link to its
   pool — the pool's path and whether the pool or the sharer takes precedence —
   is read and written from MPP14 (`Project.sharingLink`, `SharingLink`).
