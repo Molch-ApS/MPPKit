@@ -384,6 +384,9 @@ public struct ProjectTask: Identifiable, Equatable, Sendable {
     /// calendar (or the project's) even when its resources have calendars of
     /// their own (#685).
     public var ignoreResourceCalendars: Bool = false
+    /// Display on Timeline: whether the plan's timeline shows this task. Project
+    /// keeps it with the Gantt view, not in the task's record (#1140).
+    public var displayOnTimeline: Bool = false
     /// Resource levelling delay, in minutes; 0 by default. `levelingDelayUnits`
     /// says whether the minutes count wall-clock time ("ed", elapsed days) or
     /// working time ("d").

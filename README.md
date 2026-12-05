@@ -159,6 +159,8 @@ Read and written:
   builds them, and `Project.setRecurrence(_:of:)` edits the pattern and
   regenerates them on the project calendar. Both `.mpp` and MSPDI's
   `RecurringData` carry the pattern;
+- Display on Timeline: which tasks the plan's timeline shows, kept with the
+  Gantt view's own timeline data as Project keeps it (#1140);
 - project: title, start/finish, status date, currency, minutes per day/week,
   days per month, default start/finish times, document properties.
 

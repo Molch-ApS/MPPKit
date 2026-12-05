@@ -265,6 +265,10 @@ public final class MPP14File {
             MPP.decodeTimestamp($0, offset: 0)
         }
         project.tasks = tasks
+        let timeline = MPP14Timeline.flags(root: root)
+        for i in project.tasks.indices {
+            project.tasks[i].displayOnTimeline = timeline[project.tasks[i].uid] ?? false
+        }
         for i in project.tasks.indices where !project.tasks[i].manual {
             if let gaps = splits[project.tasks[i].uid] { project.tasks[i].splits = gaps }
         }

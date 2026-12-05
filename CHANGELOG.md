@@ -3,6 +3,17 @@
 Each release is also on [GitHub](https://github.com/Molch-ApS/MPPKit/releases),
 with every pull request in it. Releases before 0.6.0 are described only there.
 
+## Unreleased
+
+### Added
+
+- Display on Timeline (#1140): which tasks a plan's timeline shows. Project
+  keeps it with the Gantt view's own timeline data rather than in the task's
+  record; `ProjectTask.displayOnTimeline` is read from and written back to that
+  data in MPP14, and is carried as MSPDI's `DisplayOnTimeline`. Checked against
+  the view data in `Corpus/mpp14timephasedsegmentsmanualoffsets.mpp` and with a
+  save-and-read-back of a task put on and taken off the timeline.
+
 ## 0.12.0
 
 ### Added

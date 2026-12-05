@@ -633,6 +633,7 @@ case "json":
          "start": iso(t.start), "finish": iso(t.finish), "durationDays": t.durationDays,
          "durationUnits": t.durationUnits, "estimated": t.estimated, "summary": t.summary,
          "milestone": t.milestone, "manual": t.manual, "calendar": orNull(t.calendar),
+         "displayOnTimeline": t.displayOnTimeline,
          "notes": t.notes, "wbs": orNull(t.wbs), "constraint": orNull(t.constraint),
          "constraintDate": iso(t.constraintDate), "deadline": iso(t.deadline),
          "percentComplete": t.percentComplete, "actualStart": iso(t.actualStart),

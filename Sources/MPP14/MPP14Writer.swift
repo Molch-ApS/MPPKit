@@ -150,6 +150,8 @@ private enum W {
         static let edlLayout: UInt32 = 0x2640_003D
         static let edlPainted: UInt32 = 0x2640_0024
         static let edlVar2DataSize: UInt32 = 0x10007
+        /// `   214/Props` key for the CV_iew Var2Data length.
+        static let viewVar2DataSize: UInt32 = 0x10001
         /// Gantt timescale: range start, range end and scroll position, as
         /// `u32` tenths of a minute since the MPP epoch.
         static let edlRangeStart: UInt32 = 0x2640_002A
@@ -1257,6 +1259,7 @@ private final class Session {
         // ---- view state ----------------------------------------------------------
         retargetGanttScroll(to: project.start)
         refreshGanttRows(project.tasks.map(\.uid), start: pStart, finish: pFinish)
+        writeTimeline(project)
 
         // ---- what Project has no field for, in custom properties ---------------
         // Project drops root streams it doesn't know when it saves, but keeps
@@ -1965,6 +1968,48 @@ private final class Session {
             var p = MPP.parseProps(vp)
             if p.values[W.View.edlVar2DataSize] != nil {
                 p.values[W.View.edlVar2DataSize] = le(UInt32(data.count))
+                root.setStream(path: "\(W.View.storage)/Props", MPP.buildProps(p))
+            }
+        }
+    }
+
+    /// Display on Timeline: update the view's own `<tskSet>` so the tasks on
+    /// the plan's timeline are the ones the model says, keeping the bar format
+    /// of a task already there (#1140). A template without timeline data is
+    /// left as it is: the file has no timeline view to show them on.
+    func writeTimeline(_ project: Project) {
+        let base = "\(W.View.storage)/CV_iew"
+        guard let vm = root.streamIfPresent(path: "\(base)/VarMeta"),
+              let vd = root.streamIfPresent(path: "\(base)/Var2Data") else { return }
+        let parsed = MPP.parseVarMeta(vm)
+        guard let entry = parsed.entries.first(where: { $0.field & 0xFFFF == MPP14Timeline.field }) else { return }
+        let old = MPP.readVar(vd, offset: entry.offset)
+        guard !old.isEmpty else { return }
+        let xml = MPP.decodeUnicode(old)
+        guard let updated = MPP14Timeline.updated(xml, tasks: project.tasks), updated != xml else { return }
+        let blob = MPP.encodeUnicode(updated)
+
+        var meta = BinaryWriter()
+        meta.append(Array(vm.prefix(24)))
+        var data = BinaryWriter()
+        for e in parsed.entries {
+            let payload = e.offset == entry.offset ? blob : MPP.readVar(vd, offset: e.offset)
+            meta.u32(UInt32(e.uid))
+            meta.u32(UInt32(data.count))
+            meta.u16(UInt16(e.field & 0xFFFF))
+            meta.u16(e.fieldClass)
+            data.u32(UInt32(payload.count))
+            data.append(payload)
+        }
+        meta.patchU32(at: 8, UInt32(parsed.entries.count))
+        meta.patchU32(at: 20, UInt32(data.count))
+        root.setStream(path: "\(base)/VarMeta", meta.bytes)
+        root.setStream(path: "\(base)/Var2Data", data.bytes)
+        // The view storage's Props gates the Var2Data read at its declared length.
+        if let vp = root.streamIfPresent(path: "\(W.View.storage)/Props") {
+            var p = MPP.parseProps(vp)
+            if p.values[W.View.viewVar2DataSize] != nil {
+                p.values[W.View.viewVar2DataSize] = le(UInt32(data.count))
                 root.setStream(path: "\(W.View.storage)/Props", MPP.buildProps(p))
             }
         }

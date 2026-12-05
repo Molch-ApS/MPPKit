@@ -23,9 +23,10 @@ import Foundation
 ///
 /// Written and read: project settings, base calendars (week, exceptions with
 /// their working hours), tasks (outline, duration and its units, constraints,
-/// deadline, manual scheduling, progress, notes, Text1–Text30, baseline 0–10),
-/// links (type, lag and its units, cross-project predecessors), inserted
-/// subprojects and external tasks, resources, and assignments.
+/// deadline, manual scheduling, progress, Display on Timeline, notes,
+/// Text1–Text30, baseline 0–10), links (type, lag and its units, cross-project
+/// predecessors), inserted subprojects and external tasks, resources, and
+/// assignments.
 public enum MSPDI {
     // MARK: Writing
 
@@ -223,6 +224,7 @@ public enum MSPDI {
                 x.close("Baseline")
             }
             x.leaf("Active", t.active ? "1" : "0")
+            x.leaf("DisplayOnTimeline", t.displayOnTimeline ? "1" : "0")
             if t.ignoreResourceCalendars { x.leaf("IgnoreResourceCalendar", "1") }
             x.close("Task")
         }
@@ -429,6 +431,7 @@ public enum MSPDI {
                 task.recurrence = recurrencePattern(r, fallbackStart: task.start, minutesPerDay: p.minutesPerDay)
             }
             task.active = t["Active"].map { $0 == "1" } ?? true
+            task.displayOnTimeline = t["DisplayOnTimeline"] == "1"
             task.ignoreResourceCalendars = t["IgnoreResourceCalendar"] == "1"
             task.earlyStart = dateOf(t["EarlyStart"])
             task.earlyFinish = dateOf(t["EarlyFinish"])
