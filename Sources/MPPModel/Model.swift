@@ -730,6 +730,156 @@ public struct Assignment: Equatable, Sendable {
     }
 }
 
+/// One view in Project's View bar (#1140): what it shows and the table it
+/// puts beside it.
+public struct ProjectView: Equatable, Sendable {
+    /// The kind of view, as Project names it. A saved view of a kind (Detail
+    /// Gantt, Tracking Gantt, …) has the kind's name here and its own in
+    /// `screenType`.
+    public enum Kind: String, Equatable, Sendable, CaseIterable {
+        case ganttChart = "Gantt Chart"
+        case networkDiagram = "Network Diagram"
+        case relationshipDiagram = "Relationship Diagram"
+        case taskForm = "Task Form"
+        case taskSheet = "Task Sheet"
+        case resourceForm = "Resource Form"
+        case resourceSheet = "Resource Sheet"
+        case resourceGraph = "Resource Graph"
+        case teamPlanner = "Team Planner"
+        case taskDetailsForm = "Task Details Form"
+        case taskNameForm = "Task Name Form"
+        case resourceNameForm = "Resource Name Form"
+        case calendar = "Calendar"
+        case taskUsage = "Task Usage"
+        case resourceUsage = "Resource Usage"
+        case timeline = "Timeline"
+        case resourcePlan = "Resource Plan"
+
+        /// The view kind for a file's own code, or nil for a code this reader
+        /// does not know.
+        public init?(code: UInt16) {
+            switch code {
+            case 1: self = .ganttChart
+            case 2: self = .networkDiagram
+            case 3: self = .relationshipDiagram
+            case 4: self = .taskForm
+            case 5: self = .taskSheet
+            case 6: self = .resourceForm
+            case 7: self = .resourceSheet
+            case 8: self = .resourceGraph
+            case 9: self = .teamPlanner
+            case 10: self = .taskDetailsForm
+            case 11: self = .taskNameForm
+            case 12: self = .resourceNameForm
+            case 13: self = .calendar
+            case 14: self = .taskUsage
+            case 15: self = .resourceUsage
+            case 16: self = .timeline
+            case 19: self = .resourcePlan
+            default: return nil
+            }
+        }
+    }
+
+    /// The screen Project draws the view in: the same as `kind` for a plain
+    /// view, and the saved view's own screen for the variants (Detail Gantt,
+    /// Tracking Gantt, Gantt Chart with Timeline, Task Entry, …) when the file
+    /// tells them apart.
+    public enum ScreenType: String, Equatable, Sendable, CaseIterable {
+        case calendar = "Calendar"
+        case ganttChart = "Gantt Chart"
+        case networkDiagram = "Network Diagram"
+        case relationshipDiagram = "Relationship Diagram"
+        case taskForm = "Task Form"
+        case taskDetailsForm = "Task Details Form"
+        case taskNameForm = "Task Name Form"
+        case taskSheet = "Task Sheet"
+        case resourceForm = "Resource Form"
+        case resourceNameForm = "Resource Name Form"
+        case resourceSheet = "Resource Sheet"
+        case resourceGraph = "Resource Graph"
+        case taskUsage = "Task Usage"
+        case resourceUsage = "Resource Usage"
+        case timeline = "Timeline"
+        case teamPlanner = "Team Planner"
+        case resourcePlan = "Resource Plan"
+        case taskEntry = "Task Entry"
+        case resourceAllocation = "Resource Allocation"
+        case ganttChartWithTimeline = "Gantt Chart with Timeline"
+        case detailGantt = "Detail Gantt"
+        case levelingGantt = "Leveling Gantt"
+        case multipleBaselinesGantt = "Multiple Baselines Gantt"
+        case barRollup = "Bar Rollup"
+        case milestoneDateRollup = "Milestone Date Rollup"
+        case milestoneRollup = "Milestone Rollup"
+        case trackingGantt = "Tracking Gantt"
+        case descriptiveNetworkDiagram = "Descriptive Network Diagram"
+    }
+
+    /// The name Project shows, without the `&` that marks its menu key.
+    public var name: String
+    public var kind: Kind?
+    public var screenType: ScreenType?
+    /// The table the view shows, by name; nil when it shows none (a form, a
+    /// calendar or the timeline).
+    public var table: String?
+
+    public init(name: String, kind: Kind? = nil, screenType: ScreenType? = nil, table: String? = nil) {
+        self.name = name
+        self.kind = kind
+        self.screenType = screenType
+        self.table = table
+    }
+}
+
+/// One table Project can show (#1140): a named list of columns over the task
+/// or resource rows.
+public struct ProjectTable: Equatable, Sendable {
+    public enum Kind: String, Equatable, Sendable {
+        case task
+        case resource
+    }
+
+    /// One column: the field it shows, how wide Project draws it, the heading
+    /// when the file stores one, and its alignment.
+    public struct Column: Equatable, Sendable {
+        public enum Alignment: Int, Equatable, Sendable {
+            case left = 0
+            case center = 1
+            case right = 2
+        }
+
+        /// Project's field id, class in the high word (`0x0B40` task,
+        /// `0x0C40` resource) and the native id in the low word — as
+        /// `MPP.TaskField` and `MPP.ResourceField` publish it.
+        public var field: UInt32
+        /// The width in characters.
+        public var width: Int
+        /// The heading Project shows, when the file stores one. A column that
+        /// leaves its heading to Project has none here.
+        public var title: String?
+        public var alignment: Alignment
+
+        public init(field: UInt32, width: Int, title: String? = nil, alignment: Alignment = .left) {
+            self.field = field
+            self.width = width
+            self.title = title
+            self.alignment = alignment
+        }
+    }
+
+    /// The name Project shows, without the `&` that marks its menu key.
+    public var name: String
+    public var kind: Kind
+    public var columns: [Column]
+
+    public init(name: String, kind: Kind, columns: [Column] = []) {
+        self.name = name
+        self.kind = kind
+        self.columns = columns
+    }
+}
+
 /// A whole project, independent of which file format it came from.
 public struct Project: Sendable, Equatable {
     public var title: String
@@ -819,6 +969,12 @@ public struct Project: Sendable, Equatable {
     /// ("id", "name", "text3"). Nil when the file does not say — a new
     /// document, or one last saved by Project — and the app picks its default.
     public var viewColumns: [String]?
+    /// The views the plan offers, in View bar order (#1140). Empty when the
+    /// file has none.
+    public var views: [ProjectView] = []
+    /// The tables the views show, by the file's order (#1140). Empty when the
+    /// file has none.
+    public var tables: [ProjectTable] = []
     /// Names, locks and saved dates of the baselines, by slot. Slots 0...10
     /// get their saved date from Project's own field; the rest is the app's
     /// (`ExtraBaselines`).

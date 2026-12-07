@@ -378,6 +378,9 @@ public final class MPP14File {
         } else {
             project.viewColumns = saved ?? entry
         }
+        let viewData = MPP14Views.read(root: root, version: MPP.applicationVersion(root: root))
+        project.views = viewData.views
+        project.tables = viewData.tables
         return project
     }
 

@@ -3,6 +3,18 @@
 Each release is also on [GitHub](https://github.com/Molch-ApS/MPPKit/releases),
 with every pull request in it. Releases before 0.6.0 are described only there.
 
+## Unreleased
+
+### Added
+
+- Views and tables (#1140): `Project.views` keeps each view's name, kind and
+  screen type and the table it shows, and `Project.tables` each table's name,
+  whether it is a task or resource table, and its columns in order with the
+  field they show (Project's native field id), width, stored heading and
+  alignment. Read from MPP14's `   214/CV_iew` and `   214/CTable`. Checked
+  against the Project-saved `Corpus/mpp14timephasedsegmentsmanualoffsets.mpp`,
+  `mpp14timephased2.mpp` and `mpp14enterprise.mpp` files.
+
 ## 0.13.1
 
 ### Fixed
