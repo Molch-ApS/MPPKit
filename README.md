@@ -187,16 +187,29 @@ work is laid out again around the same gaps (a task with progress is written
 in one piece). `KeepTests` and `SplitTaskTests` check this on files Project
 saved.
 
-Password protection (`MPP14Protection`), read and written as Project does it
-in Save Options: the protection password (the plan's streams encrypted with
-AES-256, from a SHA-512 key, as in [MS-OFFCRYPTO]'s agile encryption), the
-write reservation password (checked and set) and read-only recommended. A
-protected file is unlocked with its password before it is read, and protected
-again after the writer builds it; `MPP14File` refuses a locked one with
-`MPPError.passwordProtected`. Passwords are never kept. The crypto is plain
-Swift (`Crypto.swift`), so it also runs where no system library does, such as
-WebAssembly. `ProtectionTests` checks it against a plan Project protected, and
-Project opens the files MPPKit protects with the same passwords.
+Password protection, read and written as Project does it in Save Options:
+the protection password (the plan's streams encrypted with AES-256, from a
+SHA-512 key, as in [MS-OFFCRYPTO]'s agile encryption), the write reservation
+password (checked and set) and read-only recommended. `Project.open(data:password:)`
+unlocks a read password before it reads, throws `MPPError.passwordProtected`
+when the password is missing and `MPPError.wrongPassword` when it is wrong,
+and sets `Project.isReadOnly` for a file with a write reservation or read-only
+recommended. `MPP14File` takes the same password. A protected file is
+protected again after the writer builds it. Passwords are never kept. The
+crypto is plain Swift (`Crypto.swift`), so it also runs where no system
+library does, such as WebAssembly. `ProtectionTests` and `PasswordTests`
+check it against plans Project protected, and Project opens the files MPPKit
+protects with the same passwords.
+
+Project 2000–2003's own scheme (`MPP9Protection`) is read as well. Its
+`Props9` root stream says which protections a file has and holds a 64-byte
+password block. The password characters are scattered through that block in a
+fixed order, and for a read password every `Props` and `FixedData` stream
+under `   19` and `   29` is XORed with one byte (`0xFF ^` the byte in
+`Props9` key 0x35400007). The var tables and fixed metas stay plain; no
+sample has a non-empty `Fixed2Data`, so that case is left alone.
+`MPP9Protection` documents the offsets. What code a write-only file's block
+uses is not settled, so such a file opens read-only.
 
 Project's options for a plan (File › Options and Project Information) are
 read and written: the scheduling options the scheduler follows (honor
@@ -316,10 +329,11 @@ asserts the same over `Fixtures/` and any files listed in
 `MPPKIT_REFERENCE_LIST`. On 47 real plans, compared with the dates Project
 shows once it has opened them, start and finish match on every task in 38 and
 every date, late dates included, in 20; most of the rest differ in a few late
-dates. Two files from Project 2010 have no Task Mode field in their field map:
-Project shows their tasks as manually scheduled, MPPKit reads them as
-automatic. The late dates a file stores can be out of date (Project works them
-out again on open), so compare with what Project shows when in doubt. Only use
+dates. A Project 2010 file can have no 1408 in its field map; its tasks'
+mode is the older Task Mode field 1280, read at that field's own place in
+the file's second bitmap. The late dates a file stores can be out of date
+(Project works them out again on open), so compare with what Project shows
+when in doubt. Only use
 files Project saved last: a file saved by MPP Studio carries MPPKit's own late
 dates.
 

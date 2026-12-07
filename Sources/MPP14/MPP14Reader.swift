@@ -47,30 +47,58 @@ public final class MPP14File {
     /// `CFBFile.projectRootCLSID`.
     public let rootCLSID: [UInt8]
 
+    /// Whether the file asks to be opened read-only: it has a write
+    /// reservation password that `password` did not match, or recommends
+    /// read-only. A read password alone does not set this.
+    public let isReadOnly: Bool
+
     /// Whether the root CLSID is the one Project stamps on its own files. A file
     /// that parses but fails this was probably produced by another tool.
     public var hasProjectRootCLSID: Bool {
         rootCLSID == CFBFile.projectRootCLSID
     }
 
-    public convenience init(data: Data) throws { try self.init(bytes: [UInt8](data)) }
-
-    public convenience init(contentsOf url: URL) throws {
-        try self.init(data: try Data(contentsOf: url))
+    public convenience init(data: Data, password: String? = nil) throws {
+        try self.init(bytes: [UInt8](data), password: password)
     }
 
-    public convenience init(path: String) throws {
-        try self.init(contentsOf: URL(fileURLWithPath: path))
+    public convenience init(contentsOf url: URL, password: String? = nil) throws {
+        try self.init(data: try Data(contentsOf: url), password: password)
     }
 
-    public init(bytes: [UInt8]) throws {
+    public convenience init(path: String, password: String? = nil) throws {
+        try self.init(contentsOf: URL(fileURLWithPath: path), password: password)
+    }
+
+    public init(bytes: [UInt8], password: String? = nil) throws {
+        let original = bytes
+        var bytes = original
+        var isReadOnly = false
+        // A protected file's project streams are encrypted; Props14 (MPP14) or
+        // Props9 (MPP9) says so in the clear. Unlock before reading anything.
+        if let state = try? MPP14Protection.state(of: original) {
+            if state.openPassword {
+                guard let password else { throw MPPError.passwordProtected }
+                bytes = try MPP14Protection.unlock(original, password: password)
+            }
+            let writeUnlocked = password.map {
+                (try? MPP14Protection.checkWriteReservation(original, password: $0)) ?? false
+            } ?? false
+            isReadOnly = state.readOnlyRecommended || (state.writeReservation && !writeUnlocked)
+        } else if let state = MPP9Protection.state(of: original) {
+            let writeUnlocked = password.map {
+                (try? MPP9Protection.checkWriteReservation(original, password: $0)) ?? false
+            } ?? false
+            if state.openPassword {
+                guard let password else { throw MPPError.passwordProtected }
+                bytes = try MPP9Protection.unlock(original, password: password)
+            }
+            isReadOnly = state.writeReservation && !writeUnlocked
+        }
         let cfb = try CFBFile(bytes: bytes)
         self.root = cfb.root
         self.rootCLSID = cfb.rootCLSID
-        // A protected file's project streams are encrypted; Props14 says so in the clear.
-        if let props14 = try? cfb.root.stream("Props14"), (MPP.parseProps(props14).values[0x3540_0000]?.first ?? 0) & 1 != 0 {
-            throw MPPError.passwordProtected
-        }
+        self.isReadOnly = isReadOnly
         // The project storage names the format: Project 2010+ uses `   114`,
         // Project 2007 `   112` and Project 2000–2003 `   19`. All three share
         // the block layout, so the reader differs only in the storage names and
@@ -191,9 +219,16 @@ public final class MPP14File {
         }
 
         /// Whether task row `i` is manually scheduled: field 1408 where the
-        /// field map has it, else the bit `MPP.taskModeMask` names.
+        /// field map has it, else the Task Mode field 1280 at its place in
+        /// the field map's second block, else the fallback bit
+        /// `MPP.taskModeMask` names.
         func manuallyScheduled(_ i: Int) -> Bool {
+            guard i < metas.count else { return false }
             if bitIndex[MPP.TaskField.manuallyScheduled] != nil { return flag(i, MPP.TaskField.manuallyScheduled) }
+            if let mode = bitIndex[MPP.TaskField.taskMode] {
+                let meta2 = i < metas2.count ? metas2[i] : []
+                return (MPP.blockOrderBit(meta: metas[i], meta2: meta2, mode) ?? 0) != 0
+            }
             guard i < metas2.count, let mask = MPP.taskModeMask(meta2Count: metas2[i].count) else { return false }
             return metas2[i][8] & mask != 0
         }
@@ -378,6 +413,9 @@ public final class MPP14File {
         } else {
             project.viewColumns = saved ?? entry
         }
+        let viewData = MPP14Views.read(root: root, version: MPP.applicationVersion(root: root))
+        project.views = viewData.views
+        project.tables = viewData.tables
         return project
     }
 

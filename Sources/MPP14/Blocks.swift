@@ -194,9 +194,14 @@ public enum MPP {
         public static let manualFinish: UInt32 = 1284
         public static let manualDuration: UInt32 = 1288
         public static let manualDurationUnits: UInt32 = 1289
-        /// The flag M365 actually reads; `TASK_MODE` (1280) stays set either way.
-        /// Files saved before Project 2016 leave it out of the field map; see
-        /// `taskModeMask`.
+        /// "Task Mode": the task's manual/automatic flag in Project 2010 and
+        /// 2013 files, which have no `manuallyScheduled` entry. It is a
+        /// boolean at the field's place among the second block's entries in
+        /// the meta bitmap (see `blockOrderBit`), not at its place in the
+        /// whole field map.
+        public static let taskMode: UInt32 = 1280
+        /// The flag M365 also reads. Files saved before Project 2016 leave it
+        /// out of the field map; see `taskModeMask` and `taskMode`.
         public static let manuallyScheduled: UInt32 = 1408
         public static let notes: UInt32 = 15
         public static let constraintType: UInt32 = 17
@@ -952,11 +957,13 @@ public enum MPP {
         return out
     }
 
-    /// Where a task's mode is in a file whose field map has no entry for
-    /// `TaskField.manuallyScheduled`: a bit of byte 8 of the task's Fixed2Meta
-    /// item, 0x08 in Project 2010's 92-byte items and 0x80 in Project 2013's
-    /// (where 2016 and later name it 1408). Project shows the task as manual
-    /// when it is set, whatever the file's new-task setting.
+    /// Where a task's mode is in a file whose field map has neither
+    /// `TaskField.taskMode` nor `TaskField.manuallyScheduled`: a bit of byte 8
+    /// of the task's Fixed2Meta item, 0x08 in Project 2010's 92-byte items and
+    /// 0x80 in Project 2013's (where 2016 and later name it 1408). Used only
+    /// as the last fallback; Project reorders its field map, so a file that
+    /// has the Task Mode field takes its place from that field map instead
+    /// (`blockOrderBit`).
     public static func taskModeMask(meta2Count: Int) -> UInt8? {
         guard meta2Count > 8 else { return nil }
         return meta2Count <= 92 ? 0x08 : 0x80
@@ -1029,6 +1036,36 @@ public enum MPP {
         let byte = 8 + i / 8
         guard byte < buffer.count else { return nil }
         return (Int(buffer[byte]) >> (i % 8)) & 1
+    }
+
+    /// A boolean whose bit is at the field's place among its own block's
+    /// entries rather than its place in the whole field map. Project 2010's
+    /// Task Mode (1280) is such a field. In `mpp14columns.mpp` it is the
+    /// fourth entry of the second block, so its bit is `Fixed2Meta` byte 8
+    /// bit 3 (0x08): the file's one manual task has it set and its automatic
+    /// summary has it clear. In
+    /// `task-outlinecodes-project2013-mpp14.mpp` the same field is the eighth
+    /// entry, byte 8 bit 7 (0x80), set on all 20 manual leaves and clear on
+    /// the summary. Project reorders the field map per file, so the place
+    /// must come from that file's map, not from the item size.
+    public static func blockOrderBit(meta: [UInt8], meta2: [UInt8], _ bit: MetaBit) -> Int? {
+        let buffer = bit.block == 0 ? meta : meta2
+        let byte = 8 + bit.index / 8
+        guard byte < buffer.count else { return nil }
+        return (Int(buffer[byte]) >> (bit.index % 8)) & 1
+    }
+
+    public static func setBlockOrderBit(meta: inout [UInt8], meta2: inout [UInt8],
+                                        _ bit: MetaBit, value: Bool) {
+        let byte = 8 + bit.index / 8
+        let mask = UInt8(1 << (bit.index % 8))
+        if bit.block == 0 {
+            guard byte < meta.count else { return }
+            if value { meta[byte] |= mask } else { meta[byte] &= ~mask }
+        } else {
+            guard byte < meta2.count else { return }
+            if value { meta2[byte] |= mask } else { meta2[byte] &= ~mask }
+        }
     }
 
     public static func setMetaBit(meta: inout [UInt8], meta2: inout [UInt8], _ bit: MetaBit, value: Bool) {

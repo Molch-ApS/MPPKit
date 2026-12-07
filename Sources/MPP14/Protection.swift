@@ -321,6 +321,140 @@ private extension MPP14Protection.WriteReservation {
     var password: String? { if case .password(let p) = self { return p }; return nil }
 }
 
+// MARK: - MPP9's protection
+
+/// Project 2000–2003's protection, kept in the root `Props9` stream (the
+/// project's own `   19/Props` is the encrypted one):
+///
+/// - key 0x35400000: one byte. Bit 0 is the read password, bit 1 the write
+///   reservation.
+/// - keys 0x35400004 and 0x35400005: a 64-byte password block. Its bytes are
+///   XORed with the file's code, then the characters at `passwordIndices` are
+///   the password, zero ending it. The indices are all even: Project writes
+///   UTF-16, and these are each character's low byte.
+/// - key 0x35400007: one byte; with a read password, the code is `0xFF ^ it`.
+///   Then every `Props` and every `FixedData` stream under `   19` and `   29`
+///   is XORed with that byte. `VarMeta`, `Var2Data` and `FixedMeta` stay
+///   plain: they carry offsets, not project data. No sample has a non-empty
+///   `Fixed2Data`, so it is left alone.
+/// - `password-protected-mpp9.mpp` has 0x35400007 = 0xAA, so its code is
+///   0x55: its `   19/Props` starts `EF 22 55 55 …` where the same header
+///   plain is `02 77 00 00 …`, and its block at 0x35400004 decodes to
+///   "password". The read and both blocks decode to "password1^2`h/Ti" with
+///   codes 0xE1 and 0xE2.
+/// - `writepassword9.mpp` has bit 1 only, leaves every stream plain, and its
+///   0x35400007 is zero; its password block decodes to "password2^2`h/Ti"
+///   with 0xFA. What picks 0xFA when there is no read password is not
+///   settled, so a write-only file's password is not checked and the file
+///   opens read-only. `bothpassword9.mpp` has a read password and a different
+///   write one; there both blocks use the read code (0xE2).
+public enum MPP9Protection {
+    public static let stream = "Props9"
+
+    public struct State: Equatable, Sendable {
+        public var openPassword = false
+        public var writeReservation = false
+
+        public init(openPassword: Bool = false, writeReservation: Bool = false) {
+            self.openPassword = openPassword
+            self.writeReservation = writeReservation
+        }
+
+        public var isProtected: Bool { openPassword || writeReservation }
+    }
+
+    private enum Key {
+        static let state: UInt32 = 0x3540_0000
+        static let readPassword: UInt32 = 0x3540_0004
+        static let writePassword: UInt32 = 0x3540_0005
+        /// One byte; the read password's XOR code is 0xFF ^ it.
+        static let xorKey: UInt32 = 0x3540_0007
+    }
+
+    /// Where the 16 password characters sit in the 64-byte block, in order.
+    static let passwordIndices = [60, 30, 48, 2, 6, 14, 8, 22, 44, 12, 38, 10, 62, 16, 34, 24]
+
+    /// Each protection `bytes` carries, or nil when this is not an MPP9 file.
+    public static func state(of bytes: [UInt8]) -> State? {
+        guard let file = try? CFBFile(bytes: bytes),
+              let raw = try? file.root.stream(stream) else { return nil }
+        return state(MPP.parseProps(raw))
+    }
+
+    /// Opens a file protected with a read password: the same file with its
+    /// `Props` and `FixedData` streams XORed back, and bit 0 cleared. A file
+    /// without a read password comes back unchanged.
+    public static func unlock(_ bytes: [UInt8], password: String) throws -> [UInt8] {
+        let file = try CFBFile(bytes: bytes)
+        guard let raw = try? file.root.stream(stream) else { return bytes }
+        let props = MPP.parseProps(raw)
+        guard state(props).openPassword else { return bytes }
+        let code = encryptionCode(props)
+        if let block = props.values[Key.readPassword], !block.isEmpty {
+            let expected = MPP9Protection.password(in: block, code: code)
+            guard expected.isEmpty || expected == password else { throw MPPError.wrongPassword }
+        }
+        let root = file.root
+        for (path, node) in root.walk() {
+            guard let data = node.streamBytes,
+                  let name = path.split(separator: "/").last.map(String.init),
+                  name == "Props" || name == "FixedData" else { continue }
+            root.setStream(path: path, data.map { $0 ^ code })
+        }
+        var unlocked = props
+        if let flags = unlocked.values[Key.state]?.first {
+            unlocked.values[Key.state] = [flags & ~UInt8(1)]
+        }
+        remove(&unlocked, Key.readPassword)
+        if !state(unlocked).writeReservation { remove(&unlocked, Key.xorKey) }
+        root.addStream(stream, MPP.buildProps(unlocked))
+        return try CFBWriter.write(root: root, rootCLSID: file.rootCLSID)
+    }
+
+    /// Whether `password` is the file's write reservation password. A file
+    /// without one accepts any password.
+    public static func checkWriteReservation(_ bytes: [UInt8], password: String) throws -> Bool {
+        guard let file = try? CFBFile(bytes: bytes),
+              let raw = try? file.root.stream(stream) else { return true }
+        let props = MPP.parseProps(raw)
+        guard state(props).writeReservation, let block = props.values[Key.writePassword], !block.isEmpty else {
+            return true
+        }
+        // A read-protected file's code decodes both blocks. A write-only file's
+        // block uses a code that is not settled (`writepassword9.mpp` has 0xFA
+        // where its key 0x35400007 says 0x00), so its check does not match and
+        // the file stays read-only.
+        return MPP9Protection.password(in: block, code: encryptionCode(props)) == password
+    }
+
+    /// The password in a 64-byte block, decoded with the file's XOR code.
+    static func password(in block: [UInt8], code: UInt8) -> String {
+        var bytes: [UInt8] = []
+        for index in passwordIndices {
+            guard index < block.count else { break }
+            let character = block[index] ^ code
+            if character == 0 { break }
+            bytes.append(character)
+        }
+        return String(decoding: bytes, as: UTF8.self)
+    }
+
+    private static func state(_ props: MPP.PropsStream) -> State {
+        let bits = props.values[Key.state]?.first ?? 0
+        return State(openPassword: bits & 1 != 0, writeReservation: bits & 2 != 0)
+    }
+
+    private static func encryptionCode(_ props: MPP.PropsStream) -> UInt8 {
+        0xFF ^ (props.values[Key.xorKey]?.first ?? 0)
+    }
+
+    private static func remove(_ props: inout MPP.PropsStream, _ key: UInt32) {
+        props.order.removeAll { $0 == key }
+        props.values[key] = nil
+        props.typeCodes[key] = nil
+    }
+}
+
 // MARK: - The encryption description
 
 /// `Props14` item 0x35400004: eight bytes (version 4.4, flags 0x40), then

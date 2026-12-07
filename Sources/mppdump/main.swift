@@ -170,11 +170,19 @@ if command == "synthfile" {
 if command == "protection" {
     do {
         let bytes = [UInt8](try Data(contentsOf: URL(fileURLWithPath: path)))
-        let state = try MPP14Protection.state(of: bytes)
-        print("protection password: \(state.openPassword ? "yes" : "no")")
-        print("write reservation:   \(state.writeReservation ? "yes" : "no")")
-        print("read-only recommended: \(state.readOnlyRecommended ? "yes" : "no")")
-        if args.count >= 4 {
+        let open: Bool, write: Bool, recommended: Bool
+        let mpp14 = (try? MPP14Protection.state(of: bytes)) != nil
+        if let state = try? MPP14Protection.state(of: bytes) {
+            (open, write, recommended) = (state.openPassword, state.writeReservation, state.readOnlyRecommended)
+        } else if let state = MPP9Protection.state(of: bytes) {
+            (open, write, recommended) = (state.openPassword, state.writeReservation, false)
+        } else {
+            throw MPPError.passwordProtected
+        }
+        print("protection password: \(open ? "yes" : "no")")
+        print("write reservation:   \(write ? "yes" : "no")")
+        print("read-only recommended: \(recommended ? "yes" : "no")")
+        if args.count >= 4, mpp14 {
             let right = try MPP14Protection.checkWriteReservation(bytes, password: args[3])
             print("write reservation password \(right ? "matches" : "does not match")")
         }
@@ -186,7 +194,13 @@ if command == "unlock" {
     guard args.count >= 5 else { usage(); exit(2) }
     do {
         let bytes = [UInt8](try Data(contentsOf: URL(fileURLWithPath: path)))
-        try Data(try MPP14Protection.unlock(bytes, password: args[3])).write(to: URL(fileURLWithPath: args[4]))
+        let plain: [UInt8]
+        if (try? MPP14Protection.state(of: bytes)) != nil {
+            plain = try MPP14Protection.unlock(bytes, password: args[3])
+        } else {
+            plain = try MPP9Protection.unlock(bytes, password: args[3])
+        }
+        try Data(plain).write(to: URL(fileURLWithPath: args[4]))
         print("wrote \(args[4])")
         exit(0)
     } catch { fail("\(error)") }

@@ -3,6 +3,59 @@
 Each release is also on [GitHub](https://github.com/Molch-ApS/MPPKit/releases),
 with every pull request in it. Releases before 0.6.0 are described only there.
 
+## 0.14.0
+
+### Added
+
+- Password-protected plans open with their password (#1128):
+  `Project.open(data:password:)` (and `MPP14File(data:password:)`,
+  `path:password:`, `bytes:password:`) unlocks a read password before reading.
+  A missing password throws `MPPError.passwordProtected`, a wrong one
+  `MPPError.wrongPassword`, and `Project.isReadOnly` is set for a write-only
+  file or one that recommends read-only. Project 2000–2003's read password is
+  read too (`MPP9Protection`), including its XORed `Props` and `FixedData`
+  streams; a write-only MPP9 file opens read-only because its verifier code is
+  not settled. Checked against `password-protected-mpp9.mpp` and a Project
+  2019 file saved with the protection password `pass`.
+- Views and tables (#1140): `Project.views` keeps each view's name, kind and
+  screen type and the table it shows, and `Project.tables` each table's name,
+  whether it is a task or resource table, and its columns in order with the
+  field they show (Project's native field id), width, stored heading and
+  alignment. Read from MPP14's `   214/CV_iew` and `   214/CTable`. Checked
+  against the Project-saved `Corpus/mpp14timephasedsegmentsmanualoffsets.mpp`,
+  `mpp14timephased2.mpp` and `mpp14enterprise.mpp` files.
+
+### Fixed
+
+- Task Type, Effort-driven, Work, Duration and assignment Units (#702): a
+  plan recalculated with no edit keeps every value Project saved to the
+  minute, for all three task types and for units at 25 %, 50 %, 63 %, 100 %,
+  125 % and 150 %. MSPDI's task `Work` is now read rather than left at zero,
+  so an XML plan keeps the total work Project stored, including hours a
+  resource calendar took out. Checked against the Project-saved
+  `Corpus/mpp14timephased`, `mpp14timephasedsegments`,
+  `mpp14assignmentfields`, `mpp14assignmentcustom`, `mpp14resource` and
+  `mpp14baseline` files and their MSPDI twins where Project saved one, and
+  the fixed-units, effort-driven and fixed-duration plans in
+  `Tests/Files/ResourceCalendars`.
+- Task Mode in Project 2010 files (#1140): a file whose field map has no
+  1408 saves the task's manual flag in the Task Mode field 1280. Its bit is
+  read and written at that field's own place among the second block's
+  entries, taken from the file's field map rather than assumed from the
+  `Fixed2Meta` item size, so a reordered field map no longer opens manual
+  tasks as automatic.
+- Calendar recurrence ends (#1140): an exception's choice between "End
+  after" a number of occurrences and "End by" a date is read from its
+  calendar record and written back, and MSPDI's `EnteredByOccurrences` is
+  carried rather than guessed from whether the exception has pattern words.
+  An everyday recurrence, which Project stores as type 1 with no pattern
+  words, keeps its occurrence count and its recurrence marker, so working
+  time stops at the chosen end. The old-layout `WeekDay` copies of a
+  recurrence's other occurrence dates are no longer read as extra plain
+  exceptions. Checked against the Project-saved
+  `calendar-recurring-exceptions-project2013` `.mpp` and `.mspdi.xml` pair
+  and the plain exceptions in `mpp14exceptions.mpp`.
+
 ## 0.13.1
 
 ### Fixed

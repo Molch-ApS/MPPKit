@@ -89,7 +89,10 @@ extension CalendarException {
     /// Project itself writes when it expands a calendar for another tool.
     public var expanded: [CalendarException] {
         guard let recurrence else { return [self] }
-        if recurrence.frequency == .daily && recurrence.interval == 1 { return [self] }
+        // An everyday pattern ending on the range's last day is the same as
+        // the plain range; one ending after a count stops before it may.
+        if recurrence.frequency == .daily && recurrence.interval == 1
+            && !enteredByOccurrences { return [self] }
         return occurrenceDates().map {
             CalendarException(start: $0, name: name, working: working)
         }
@@ -102,13 +105,15 @@ extension CalendarException {
         let first = MPPTime.startOfDay(start)
         let last = finish.map(MPPTime.startOfDay)
         let interval = max(1, recurrence.interval)
-        // With no range end Project counts occurrences instead.
-        let countLimit = last == nil ? max(1, recurrence.occurrences) : 100_000
+        // "End after" counts occurrences; "End by" stops on the range's last
+        // day, which is the start day when the model has no separate finish.
+        let dateEnd = last ?? (enteredByOccurrences ? nil : first)
+        let countLimit = enteredByOccurrences ? max(1, recurrence.occurrences) : 100_000
         var out: [Date] = []
 
         func more(_ day: Date) -> Bool {
             guard out.count < countLimit else { return false }
-            return last.map { day <= $0 } ?? true
+            return dateEnd.map { day <= $0 } ?? true
         }
 
         switch recurrence.frequency {
@@ -124,11 +129,11 @@ extension CalendarException {
                 ? Set([MPPTime.weekday(first)]) : recurrence.weeklyDays
             var week = MPPTime.adding(days: -(MPPTime.weekday(first) - 1), to: first)
             while out.count < countLimit {
-                if let last, week > last { break }
+                if let dateEnd, week > dateEnd { break }
                 for weekday in days.sorted() {
                     let day = MPPTime.adding(days: weekday - 1, to: week)
                     guard day >= first, more(day) else {
-                        if let last, day > last { return out }
+                        if let dateEnd, day > dateEnd { return out }
                         continue
                     }
                     out.append(day)
@@ -146,11 +151,11 @@ extension CalendarException {
                     if day >= first {
                         guard more(day) else { break }
                         out.append(day)
-                    } else if let last, MPPTime.date(year, month, 1) > last {
+                    } else if let dateEnd, MPPTime.date(year, month, 1) > dateEnd {
                         break
                     }
                     (year, month) = Self.monthAfter(year: year, month: month, by: interval)
-                    if let last, MPPTime.date(year, month, 1) > last { break }
+                    if let dateEnd, MPPTime.date(year, month, 1) > dateEnd { break }
                 }
             } else {
                 // Project starts in the month after the range start when the
