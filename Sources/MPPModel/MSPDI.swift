@@ -541,6 +541,9 @@ public enum MSPDI {
             task.estimated = t["Estimated"] == "1" || format >= 32
             task.durationUnits = unitLabel(format % 32 == 0 ? 7 : format % 32) ?? "d"
             if let m = t["Duration"].flatMap(parseDuration) { task.durationDays = Double(m) / Double(p.minutesPerDay) }
+            // Project writes the task's total work, the sum of its assignments'
+            // work rather than duration × units where a calendar took hours out.
+            if let m = t["Work"].flatMap(parseDuration) { task.workHours = Double(m) / 60 }
             task.milestone = t["Milestone"] == "1"
             task.percentComplete = t["PercentComplete"].flatMap(Int.init) ?? 0
             task.actualStart = dateOf(t["ActualStart"])
