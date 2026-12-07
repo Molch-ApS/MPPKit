@@ -304,12 +304,18 @@ public enum MSPDI {
             x.open("Exceptions")
             for e in cal.exceptions {
                 x.open("Exception")
-                x.leaf("EnteredByOccurrences", e.recurrence == nil ? "0" : "1")
+                x.leaf("EnteredByOccurrences", e.enteredByOccurrences ? "1" : "0")
                 x.open("TimePeriod")
                 x.leaf("FromDate", date(e.start))
                 x.leaf("ToDate", date(e.lastDay.addingTimeInterval(86_340)))
                 x.close("TimePeriod")
-                x.leaf("Occurrences", "\(e.recurrence?.occurrences ?? 1)")
+                // An everyday recurrence keeps its count on the record, not
+                // in pattern words, so it is the range's days.
+                let occurrences = e.recurrence?.occurrences
+                    ?? (e.enteredByOccurrences
+                        ? max(1, MPPTime.dayNumber(e.lastDay) - MPPTime.dayNumber(e.start) + 1)
+                        : 1)
+                x.leaf("Occurrences", "\(occurrences)")
                 x.leaf("Name", e.name)
                 if let r = e.recurrence {
                     writeRecurrence(r, to: &x)
@@ -485,10 +491,18 @@ public enum MSPDI {
                 if let x = exception(from: e) { modern.append(x) }
             }
             // Project 2007 and later write the same days in Exceptions as well;
-            // a legacy WeekDay exception is left out only when a modern one
-            // starts on its day, so a day only the old layout has is kept.
-            let modernStarts = Set(modern.map(\.start))
-            cal.exceptions = legacy.filter { !modernStarts.contains($0.start) } + modern
+            // a legacy WeekDay is left out when a modern exception covers its
+            // day (a recurring one covers all its occurrence dates), so a day
+            // only the old layout has is kept.
+            var modernDays = Set<Int>()
+            if !legacy.isEmpty {
+                modernDays = Set(modern.flatMap { x in
+                    x.expanded.flatMap { e in
+                        MPPTime.dayNumber(e.start)...max(MPPTime.dayNumber(e.start), MPPTime.dayNumber(e.lastDay))
+                    }
+                })
+            }
+            cal.exceptions = legacy.filter { !modernDays.contains(MPPTime.dayNumber($0.start)) } + modern
             for w in c.child("WorkWeeks")?.children("WorkWeek") ?? [] {
                 guard let period = w.child("TimePeriod"),
                       let from = period["FromDate"].flatMap(parseDate),
@@ -681,8 +695,12 @@ public enum MSPDI {
               let to = period["ToDate"].flatMap(parseDate) else { return nil }
         let first = MPPTime.startOfDay(from), last = MPPTime.startOfDay(to)
         let hours = node["DayWorking"] == "1" ? workingTimes(node) : []
+        let rec = recurrence(from: node)
+        // Project 2003's legacy WeekDay has no flag and is never a recurrence.
+        let entered = node["EnteredByOccurrences"].map { $0 == "1" } ?? (rec != nil)
         return CalendarException(start: first, finish: last == first ? nil : last, name: node["Name"] ?? "",
-                                 working: hours, recurrence: recurrence(from: node))
+                                 working: hours, recurrence: rec,
+                                 enteredByOccurrences: entered)
     }
 
     /// The recurrence numbers Project's XML writes; see `writeRecurrence`.

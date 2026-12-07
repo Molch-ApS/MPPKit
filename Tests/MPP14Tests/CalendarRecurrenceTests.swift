@@ -14,8 +14,8 @@ import Foundation
 import MPPKit
 
 /// Recurring calendar exceptions and named work weeks, checked against the
-/// plans Microsoft Project saved in MPXJ's corpus (#1140).
-final class CalendarPatternTests: XCTestCase {
+/// plans Microsoft Project saved (#1140).
+final class CalendarRecurrenceTests: XCTestCase {
     private static let root = URL(fileURLWithPath: #filePath)
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
 
@@ -47,6 +47,26 @@ final class CalendarPatternTests: XCTestCase {
         try XCTUnwrap(cal.exceptions.first { $0.name == name }, "no exception \(name)")
     }
 
+    /// A calendar's definition blob, as the file stores it.
+    private func calendarBlob(_ bytes: [UInt8], uid: Int = 1) throws -> [UInt8] {
+        let file = try MPP14File(bytes: bytes)
+        let table = CalendarTable(root: file.root)
+        return try XCTUnwrap(table.payload(uid: uid, field: MPP.CalendarVar.data))
+    }
+
+    /// The byte offset of each exception record, from the blob's own count.
+    private func exceptionOffsets(_ blob: [UInt8]) -> [Int] {
+        let r = BinaryReader(blob)
+        var out: [Int] = []
+        var pos = 7 * 60 + 4
+        for _ in 0..<Int(r.u16(at: 7 * 60) ?? 0) {
+            out.append(pos)
+            let nameLength = Int(r.u32(at: pos + 88) ?? 0)
+            pos += 92 + ((nameLength + 3) / 4) * 4
+        }
+        return out
+    }
+
     // MARK: Reading Project's own patterns
 
     /// `calendar-recurring-exceptions-project2013-mpp14.mpp` carries one of
@@ -60,12 +80,14 @@ final class CalendarPatternTests: XCTestCase {
 
         let daily1 = try exception(cal, "Daily 1")
         XCTAssertNil(daily1.recurrence)
+        XCTAssertTrue(daily1.enteredByOccurrences, "an everyday recurrence still counts occurrences")
         XCTAssertEqual(daily1.start, d(2000, 1, 1))
         XCTAssertEqual(daily1.finish, d(2000, 1, 3))
 
         let daily2 = try exception(cal, "Daily 2")
         XCTAssertEqual(daily2.recurrence, CalendarRecurrence(
             frequency: .daily, interval: 3, occurrences: 4))
+        XCTAssertTrue(daily2.enteredByOccurrences)
         XCTAssertEqual(daily2.start, d(2000, 2, 1))
         XCTAssertEqual(daily2.finish, d(2000, 2, 10))
 
@@ -116,6 +138,62 @@ final class CalendarPatternTests: XCTestCase {
         let b = try XCTUnwrap(xml.calendar)
         XCTAssertEqual(a.exceptions, b.exceptions)
         XCTAssertEqual(a.exceptions.map(\.expanded), b.exceptions.map(\.expanded))
+    }
+
+    /// Every recurring record Project saved has its end-after-occurrences flag
+    /// set at +8; a plain exception record has it clear. The MSPDI file from
+    /// the same plan has the matching `EnteredByOccurrences` values.
+    func testRecurrenceEndFlagIsReadFromItsRecordByte() throws {
+        let recurring = try calendarBlob(try corpus("calendar-recurring-exceptions-project2013-mpp14.mpp"))
+        let r = BinaryReader(recurring)
+        let recurringRecords = exceptionOffsets(recurring)
+        XCTAssertEqual(recurringRecords.count, 27)
+        for (i, pos) in recurringRecords.enumerated() {
+            XCTAssertEqual(r.u32(at: pos + 8), 1, "recurring record \(i)")
+        }
+
+        let plain = try calendarBlob(try corpus("mpp14exceptions.mpp"))
+        let p = BinaryReader(plain)
+        let plainRecords = exceptionOffsets(plain)
+        XCTAssertEqual(plainRecords.count, 3)
+        for (i, pos) in plainRecords.enumerated() {
+            XCTAssertEqual(p.u32(at: pos + 8), 0, "plain record \(i)")
+        }
+    }
+
+    /// "End after" stops at the occurrence count even when the range runs on;
+    /// "End by" stops at the range's last day whatever the count says.
+    func testRecurrenceEndChoosesCountOrLastDay() throws {
+        let count = CalendarException(
+            start: d(2026, 1, 6), finish: d(2026, 12, 31), name: "Count",
+            recurrence: CalendarRecurrence(frequency: .weekly, interval: 2,
+                                           occurrences: 3, weeklyDays: [3]),
+            enteredByOccurrences: true)
+        XCTAssertEqual(count.occurrenceDates().map(MPPTime.iso),
+                       ["2026-01-06", "2026-01-20", "2026-02-03"])
+
+        let day = CalendarException(
+            start: d(2026, 1, 6), finish: d(2026, 3, 31), name: "Day",
+            recurrence: CalendarRecurrence(frequency: .weekly, interval: 2,
+                                           occurrences: 99, weeklyDays: [3]),
+            enteredByOccurrences: false)
+        XCTAssertEqual(day.occurrenceDates().count, 7)
+        XCTAssertEqual(day.occurrenceDates().last.map(MPPTime.iso), "2026-03-31")
+    }
+
+    /// The everyday pattern Project stores as type 1 has no pattern words; its
+    /// flag keeps it distinct from a plain multi-day exception.
+    func testEverydayRecurrenceKeepsItsCountAndFlag() throws {
+        let everyday = CalendarException(
+            start: d(2026, 1, 5), finish: d(2026, 1, 7), name: "Daily",
+            enteredByOccurrences: true)
+        let plain = CalendarException(
+            start: d(2026, 2, 2), finish: d(2026, 2, 4), name: "Plain")
+        let decoded = CalendarData.parse(CalendarData.build(week: [:], exceptions: [everyday, plain]))
+        XCTAssertEqual(decoded.exceptions.map(\.enteredByOccurrences), [true, false])
+        XCTAssertNil(decoded.exceptions[0].recurrence)
+        XCTAssertNil(decoded.exceptions[1].recurrence)
+        XCTAssertEqual(decoded.exceptions[0].lastDay, d(2026, 1, 7))
     }
 
     // MARK: Working time
@@ -347,16 +425,72 @@ final class CalendarPatternTests: XCTestCase {
         XCTAssertEqual(both.calendar?.exceptions.first?.name, "May Day")
     }
 
+    /// MSPDI says which end the user chose; it must survive a write and a read.
+    func testMSPDIKeepsEndByDateAndEndAfterCount() throws {
+        let xml = """
+        <Project xmlns="http://schemas.microsoft.com/project"><Name>Ends</Name>
+        <StartDate>2026-01-05T08:00:00</StartDate><CalendarUID>1</CalendarUID>
+        <Calendars><Calendar><UID>1</UID><Name>Standard</Name><IsBaseCalendar>1</IsBaseCalendar>
+        <Exceptions>
+        <Exception><EnteredByOccurrences>1</EnteredByOccurrences><TimePeriod>
+        <FromDate>2026-01-06T00:00:00</FromDate><ToDate>2026-12-31T23:59:00</ToDate></TimePeriod>
+        <Occurrences>7</Occurrences><Name>Count</Name><Type>6</Type><Period>2</Period>
+        <DaysOfWeek>4</DaysOfWeek><DayWorking>0</DayWorking></Exception>
+        <Exception><EnteredByOccurrences>0</EnteredByOccurrences><TimePeriod>
+        <FromDate>2026-01-06T00:00:00</FromDate><ToDate>2026-03-31T23:59:00</ToDate></TimePeriod>
+        <Occurrences>99</Occurrences><Name>Date</Name><Type>6</Type><Period>2</Period>
+        <DaysOfWeek>4</DaysOfWeek><DayWorking>0</DayWorking></Exception>
+        </Exceptions></Calendar></Calendars></Project>
+        """
+        let p = try MSPDI.project(from: Data(xml.utf8))
+        let cal = try XCTUnwrap(p.calendar)
+        XCTAssertEqual(try exception(cal, "Count").enteredByOccurrences, true)
+        XCTAssertEqual(try exception(cal, "Date").enteredByOccurrences, false)
+        XCTAssertEqual(try exception(cal, "Count").occurrenceDates().count, 7)
+        XCTAssertEqual(try exception(cal, "Date").occurrenceDates().count, 7,
+                       "the range end wins over the stale count")
+
+        let text = String(decoding: MSPDI.data(p), as: UTF8.self)
+        XCTAssertTrue(text.contains("<EnteredByOccurrences>0</EnteredByOccurrences>"))
+        let back = try MSPDI.project(from: MSPDI.data(p))
+        XCTAssertEqual(back.calendar?.exceptions, cal.exceptions)
+    }
+
     // MARK: Writing an .mpp
 
     func testWriterKeepsRecurringExceptionsAndWorkWeeks() throws {
         let blank = [UInt8](try Data(contentsOf: Self.root.appendingPathComponent("Samples/Blank-Template.mpp")))
         var p = try MPP14File(bytes: blank).readProject()
         var cal = try XCTUnwrap(p.calendar)
-        cal.exceptions = [CalendarException(
-            start: d(2026, 1, 6), finish: d(2026, 3, 31), name: "Weekly",
-            recurrence: CalendarRecurrence(frequency: .weekly, interval: 2,
-                                           occurrences: 7, weeklyDays: [3]))]
+        cal.exceptions = [
+            CalendarException(start: d(2026, 1, 5), finish: d(2026, 1, 30), name: "Daily",
+                              recurrence: CalendarRecurrence(frequency: .daily, interval: 2,
+                                                             occurrences: 13)),
+            CalendarException(start: d(2026, 1, 6), finish: d(2026, 3, 31), name: "Weekly",
+                              recurrence: CalendarRecurrence(frequency: .weekly, interval: 2,
+                                                             occurrences: 7, weeklyDays: [3, 5])),
+            CalendarException(start: d(2026, 1, 1), finish: d(2026, 12, 31), name: "Monthly absolute",
+                              recurrence: CalendarRecurrence(frequency: .monthly, interval: 5,
+                                                             occurrences: 6, dayNumber: 4)),
+            CalendarException(start: d(2026, 2, 1), finish: d(2026, 12, 31), name: "Monthly relative",
+                              recurrence: CalendarRecurrence(frequency: .monthly, interval: 1,
+                                                             occurrences: 12, relative: true,
+                                                             dayNumber: 5, dayOfWeek: 6)),
+            CalendarException(start: d(2026, 3, 1), finish: d(2028, 12, 31), name: "Yearly absolute",
+                              recurrence: CalendarRecurrence(frequency: .yearly, occurrences: 3,
+                                                             dayNumber: 1, monthNumber: 2)),
+            CalendarException(start: d(2026, 4, 1), finish: d(2029, 12, 31), name: "Yearly relative",
+                              recurrence: CalendarRecurrence(frequency: .yearly, occurrences: 3,
+                                                             relative: true, dayNumber: 5,
+                                                             dayOfWeek: 6, monthNumber: 11)),
+            CalendarException(start: d(2026, 5, 1), finish: d(2026, 6, 6), name: "Working",
+                              working: [540...780, 840...1_020],
+                              recurrence: CalendarRecurrence(frequency: .monthly, interval: 1,
+                                                             occurrences: 3, relative: true,
+                                                             dayNumber: 1, dayOfWeek: 7)),
+            // A plain range, not a recurrence.
+            CalendarException(start: d(2026, 6, 1), finish: d(2026, 6, 3), name: "Plain"),
+        ]
         var week: [Int: [ClosedRange<Int>]?] = [:]
         week[2] = nil
         week[6] = [480...720]
@@ -364,8 +498,21 @@ final class CalendarPatternTests: XCTestCase {
                                           finish: d(2026, 8, 31), week: week)]
         p.calendar = cal
 
-        let back = try MPP14File(bytes: try MPP14Writer(template: blank).build(p)).readProject()
-        XCTAssertEqual(back.calendar?.exceptions, cal.exceptions)
+        let saved = try MPP14Writer(template: blank).build(p)
+        let back = try MPP14File(bytes: saved).readProject()
+        let order: (CalendarException, CalendarException) -> Bool = { $0.start < $1.start }
+        XCTAssertEqual(back.calendar?.exceptions.sorted(by: order), cal.exceptions.sorted(by: order))
         XCTAssertEqual(back.calendar?.workWeeks, cal.workWeeks)
+
+        let blob = try calendarBlob(saved, uid: cal.uid)
+        let r = BinaryReader(blob)
+        let records = exceptionOffsets(blob)
+        let sorted = cal.exceptions.sorted { $0.start < $1.start }
+        XCTAssertEqual(records.count, sorted.count)
+        let flags = records.compactMap { r.u32(at: $0 + 8) }
+        XCTAssertEqual(flags.filter { $0 == 1 }.count,
+                       sorted.filter { $0.enteredByOccurrences }.count)
+        XCTAssertEqual(flags.filter { $0 == 0 }.count,
+                       sorted.filter { !$0.enteredByOccurrences }.count)
     }
 }

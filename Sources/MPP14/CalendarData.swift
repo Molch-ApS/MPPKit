@@ -21,8 +21,8 @@ import MPPModel
 
 /// The calendar definition blob: var-data entry 8 on a `TBkndCal` record.
 ///
-/// Layout, in the dialect Microsoft 365 writes (format notes from the
-/// MIT-licensed pymppwriter, confirmed against the Project-written fixtures):
+/// Layout, in the dialect Microsoft 365 writes, checked against the
+/// Project-saved files the tests read:
 ///
 /// - seven 60-byte day blocks, **Sunday first**. Each is `u16 type` (1 = keep
 ///   Project's default for the weekday, 0 = explicit), `u16 rangeCount` (0 on an
@@ -30,18 +30,23 @@ import MPPModel
 ///   up to five range starts as `u16` tenths at +8, the matching durations as
 ///   `u32` tenths at +20, and running totals of those durations at +40;
 /// - then a `u16` exception count and two zero bytes. One record per exception,
-///   92 bytes (`u16` first day, `u16` last day, `u16` occurrences, a 60-byte
-///   day block at +12 — range count 0 for a non-working exception, otherwise
-///   the exception's working hours — the recurrence words at +72...+87, `u32`
-///   name byte length at +88) followed by the UTF-16 name, zero-padded to four
-///   bytes. The recurrence type at +72 is 1 = every day, 7 = every N days,
+///   92 bytes: `u16` first day, `u16` last day, `u16` occurrences, two zero
+///   bytes, then `u32` at +8 that is 1 when the recurrence ends after those
+///   occurrences and 0 when it ends on the last day. A 60-byte day block is at
+///   +12 — range count 0 for a non-working exception, otherwise the exception's
+///   working hours — the recurrence words at +72...+87, and `u32` name byte
+///   length at +88, followed by the UTF-16 name, zero-padded to four bytes.
+///   The recurrence type at +72 is 1 = every day, 7 = every N days,
 ///   6 = weekly, 4/5 = monthly absolute/relative, 2/3 = yearly
 ///   absolute/relative; +76...+79 carry the pattern:
 ///   `Corpus/calendar-recurring-exceptions-project2013-mpp14.mpp` has
 ///   "Weekly 1 Monday" at +72 `06 00`, +76 `02 00` (Monday's bit, Sunday is
 ///   bit 0) and +78 `01 00`; "Monthly Relative 2" has +76 `01` (second),
 ///   +77 `05` (Tuesday + 2) and +78 `03 00`; "Yearly Absolute 1" has +76
-///   `00` (January), +77 `01`.
+///   `01` (February), +77 `01`. Every one of its records has +8
+///   `01 00 00 00`, while the plain exceptions in
+///   `Corpus/mpp14exceptions.mpp` have +8 `00 00 00 00`; the matching MSPDI
+///   file's `EnteredByOccurrences` is 1 and 0 in the same way.
 /// - a `u32` work-week header (zero), then one record per named work week:
 ///   seven 60-byte day blocks, `u16` first day, `u16` last day, eight unknown
 ///   bytes, `u32` name byte length, and the UTF-16 name padded to four bytes.
@@ -114,7 +119,8 @@ public enum CalendarData {
                                                     finish: to == from ? nil : last,
                                                     name: name,
                                                     working: ranges(at: pos + 12),
-                                                    recurrence: recurrence(r, at: pos)))
+                                                    recurrence: recurrence(r, at: pos),
+                                                    enteredByOccurrences: r.u32(at: pos + 8) == 1))
                 pos = nameStart + ((Int(nameLength) + 3) / 4) * 4
             }
         }
@@ -220,6 +226,9 @@ public enum CalendarData {
             record.patchU16(at: 2, UInt16(clamping: last))
             let occurrences = exception.recurrence?.occurrences ?? max(1, last - first + 1)
             record.patchU16(at: 4, UInt16(clamping: occurrences))
+            // Project's own files set this flag on a recurring exception even
+            // when its pattern words are only "every day" (type 1).
+            record.patchU32(at: 8, exception.enteredByOccurrences ? 1 : 0)
             encodeWorking(exception.working, into: &record, at: 12)
             encode(exception.recurrence, into: &record)
             let name = MPP.encodeUnicode(exception.name)

@@ -33,6 +33,17 @@ with every pull request in it. Releases before 0.6.0 are described only there.
   entries, taken from the file's field map rather than assumed from the
   `Fixed2Meta` item size, so a reordered field map no longer opens manual
   tasks as automatic.
+- Calendar recurrence ends (#1140): an exception's choice between "End
+  after" a number of occurrences and "End by" a date is read from its
+  calendar record and written back, and MSPDI's `EnteredByOccurrences` is
+  carried rather than guessed from whether the exception has pattern words.
+  An everyday recurrence, which Project stores as type 1 with no pattern
+  words, keeps its occurrence count and its recurrence marker, so working
+  time stops at the chosen end. The old-layout `WeekDay` copies of a
+  recurrence's other occurrence dates are no longer read as extra plain
+  exceptions. Checked against the Project-saved
+  `calendar-recurring-exceptions-project2013` `.mpp` and `.mspdi.xml` pair
+  and the plain exceptions in `mpp14exceptions.mpp`.
 
 ## 0.13.1
 

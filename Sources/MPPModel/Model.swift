@@ -516,14 +516,20 @@ public struct CalendarException: Equatable, Sendable {
     /// Project's recurrence pattern, when the exception repeats inside its
     /// range rather than covering every day from `start` to `finish`.
     public var recurrence: CalendarRecurrence?
+    /// Whether the recurrence ends after `recurrence.occurrences` occurrences
+    /// rather than on the range's last day. Project keeps this as its own
+    /// record flag (at +8 in MPP14), separate from the pattern, so it also
+    /// survives an everyday pattern whose words are just the range.
+    public var enteredByOccurrences: Bool
 
     public init(start: Date, finish: Date? = nil, name: String = "", working: [ClosedRange<Int>] = [],
-                recurrence: CalendarRecurrence? = nil) {
+                recurrence: CalendarRecurrence? = nil, enteredByOccurrences: Bool? = nil) {
         self.start = start
         self.finish = finish
         self.name = name
         self.working = working
         self.recurrence = recurrence
+        self.enteredByOccurrences = enteredByOccurrences ?? (recurrence != nil)
     }
 
     /// A holiday rather than changed working hours.
