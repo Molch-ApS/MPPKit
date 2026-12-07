@@ -191,9 +191,16 @@ public final class MPP14File {
         }
 
         /// Whether task row `i` is manually scheduled: field 1408 where the
-        /// field map has it, else the bit `MPP.taskModeMask` names.
+        /// field map has it, else the Task Mode field 1280 at its place in
+        /// the field map's second block, else the fallback bit
+        /// `MPP.taskModeMask` names.
         func manuallyScheduled(_ i: Int) -> Bool {
+            guard i < metas.count else { return false }
             if bitIndex[MPP.TaskField.manuallyScheduled] != nil { return flag(i, MPP.TaskField.manuallyScheduled) }
+            if let mode = bitIndex[MPP.TaskField.taskMode] {
+                let meta2 = i < metas2.count ? metas2[i] : []
+                return (MPP.blockOrderBit(meta: metas[i], meta2: meta2, mode) ?? 0) != 0
+            }
             guard i < metas2.count, let mask = MPP.taskModeMask(meta2Count: metas2[i].count) else { return false }
             return metas2[i][8] & mask != 0
         }

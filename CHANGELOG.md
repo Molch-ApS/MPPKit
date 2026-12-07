@@ -15,6 +15,15 @@ with every pull request in it. Releases before 0.6.0 are described only there.
   against the Project-saved `Corpus/mpp14timephasedsegmentsmanualoffsets.mpp`,
   `mpp14timephased2.mpp` and `mpp14enterprise.mpp` files.
 
+### Fixed
+
+- Task Mode in Project 2010 files (#1140): a file whose field map has no
+  1408 saves the task's manual flag in the Task Mode field 1280. Its bit is
+  read and written at that field's own place among the second block's
+  entries, taken from the file's field map rather than assumed from the
+  `Fixed2Meta` item size, so a reordered field map no longer opens manual
+  tasks as automatic.
+
 ## 0.13.1
 
 ### Fixed

@@ -211,10 +211,18 @@ private struct Editor {
         MPP.setMetaBit(meta: &row.meta, meta2: &row.meta2, i, value: v)
     }
     func has(_ id: UInt32) -> Bool { fm[id] != nil }
-    /// Set a task's mode: field 1408, or in an older file the bit
-    /// `MPP.taskModeMask` names.
+    /// Set a task's mode: field 1408 where the file has it, else the Task Mode
+    /// field 1280 at its own place in the field map. The bit
+    /// `MPP.taskModeMask` names is the last fallback.
     mutating func taskMode(manual: Bool) {
-        if bits[MPP.TaskField.manuallyScheduled] != nil { bit(MPP.TaskField.manuallyScheduled, manual); return }
+        if bits[MPP.TaskField.manuallyScheduled] != nil {
+            bit(MPP.TaskField.manuallyScheduled, manual)
+            return
+        }
+        if let mode = bits[MPP.TaskField.taskMode] {
+            MPP.setBlockOrderBit(meta: &row.meta, meta2: &row.meta2, mode, value: manual)
+            return
+        }
         guard let mask = MPP.taskModeMask(meta2Count: row.meta2.count) else { return }
         if manual { row.meta2[8] |= mask } else { row.meta2[8] &= ~mask }
     }

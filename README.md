@@ -316,10 +316,11 @@ asserts the same over `Fixtures/` and any files listed in
 `MPPKIT_REFERENCE_LIST`. On 47 real plans, compared with the dates Project
 shows once it has opened them, start and finish match on every task in 38 and
 every date, late dates included, in 20; most of the rest differ in a few late
-dates. Two files from Project 2010 have no Task Mode field in their field map:
-Project shows their tasks as manually scheduled, MPPKit reads them as
-automatic. The late dates a file stores can be out of date (Project works them
-out again on open), so compare with what Project shows when in doubt. Only use
+dates. A Project 2010 file can have no 1408 in its field map; its tasks'
+mode is the older Task Mode field 1280, read at that field's own place in
+the file's second bitmap. The late dates a file stores can be out of date
+(Project works them out again on open), so compare with what Project shows
+when in doubt. Only use
 files Project saved last: a file saved by MPP Studio carries MPPKit's own late
 dates.
 
