@@ -7,6 +7,16 @@ with every pull request in it. Releases before 0.6.0 are described only there.
 
 ### Added
 
+- Password-protected plans open with their password (#1128):
+  `Project.open(data:password:)` (and `MPP14File(data:password:)`,
+  `path:password:`, `bytes:password:`) unlocks a read password before reading.
+  A missing password throws `MPPError.passwordProtected`, a wrong one
+  `MPPError.wrongPassword`, and `Project.isReadOnly` is set for a write-only
+  file or one that recommends read-only. Project 2000–2003's read password is
+  read too (`MPP9Protection`), including its XORed `Props` and `FixedData`
+  streams; a write-only MPP9 file opens read-only because its verifier code is
+  not settled. Checked against `password-protected-mpp9.mpp` and a Project
+  2019 file saved with the protection password `pass`.
 - Views and tables (#1140): `Project.views` keeps each view's name, kind and
   screen type and the table it shows, and `Project.tables` each table's name,
   whether it is a task or resource table, and its columns in order with the

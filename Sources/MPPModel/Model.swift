@@ -886,6 +886,10 @@ public struct Project: Sendable, Equatable {
     public var start: Date
     /// Read from the file; the writer computes it from the tasks.
     public var finish: Date?
+    /// Opened without the right to save changes: the file has a write
+    /// reservation password that was not given, or recommends read-only.
+    /// `Project.open` sets it; a project built in the app starts false.
+    public var isReadOnly: Bool = false
     public var tasks: [ProjectTask] = []
     public var relations: [Relation] = []
     public var resources: [Resource] = []
