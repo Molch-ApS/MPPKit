@@ -3,6 +3,16 @@
 Each release is also on [GitHub](https://github.com/Molch-ApS/MPPKit/releases),
 with every pull request in it. Releases before 0.6.0 are described only there.
 
+## 0.14.1
+
+### Fixed
+
+- Resource calendars in new files: a file built from a Microsoft 365 template
+  flags a resource calendar's definition in byte 8 (0x40), where Project 365
+  reads it, so a resource's leave counts (MPP-Studio #1256). Files from older
+  templates keep byte 9 (0x01). Checked in Project 365: the task finishes on
+  the right day and the exception stays after a save.
+
 ## 0.14.0
 
 ### Added
