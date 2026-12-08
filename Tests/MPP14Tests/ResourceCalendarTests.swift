@@ -9,8 +9,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import XCTest
-import MPP14
 import MPPModel
+@testable import MPP14
 
 /// A resource's own calendar, its working week and exceptions, is saved
 /// with the resource.
@@ -38,6 +38,47 @@ final class ResourceCalendarTests: XCTestCase {
         XCTAssertEqual(cal.week, own.week)
         XCTAssertEqual(cal.exceptions.map(\.start), own.exceptions.map(\.start))
         XCTAssertEqual(cal.exceptions.map(\.working), [[]])
+    }
+
+    /// A leave in a new file built from the blank template round-trips, and
+    /// the calendar's blob is flagged where Microsoft 365 reads it: byte 8
+    /// bit 0x40, not the byte 9 bit Project 2010/2013 files use. Project
+    /// otherwise ignores the leave (#1256).
+    func testLeaveInANewFileIsFlaggedAsProjectReadsIt() throws {
+        let template = [UInt8](try Data(contentsOf: Self.root.appendingPathComponent("Samples/Blank-Template.mpp")))
+        var p = Project(title: "Leave", start: MPPTime.date(2027, 1, 4, 8))
+        p.calendar = ProjectCalendar(name: "Standard")
+        p.calendar?.uid = 1
+        var lea = Resource(uid: 1, name: "Lea")
+        lea.calendarUID = 10
+        p.resources = [lea]
+        var cal = ProjectCalendar(name: "Lea")
+        cal.uid = 10
+        cal.resourceUID = 1
+        cal.baseCalendarUID = 1
+        cal.exceptions = [CalendarException(start: MPPTime.date(2027, 1, 6), name: "Leave")]
+        p.resourceCalendars = [cal]
+        var task = ProjectTask(uid: 1, name: "Pour")
+        task.durationDays = 3
+        task.rowID = 1
+        task.outlineLevel = 1
+        task.taskType = TaskType.fixedUnits.rawValue
+        p.tasks = [task]
+        p.assignments = [Assignment(taskUID: 1, resourceUID: 1)]
+        try Scheduler.schedule(&p)
+        XCTAssertEqual(p.tasks[0].finish, MPPTime.date(2027, 1, 7, 17), "the leave moves the finish")
+
+        let bytes = try MPP14Writer(template: template).build(p)
+        let back = try MPP14File(bytes: bytes).readProject()
+        let saved = try XCTUnwrap(back.resources.first { $0.uid == 1 })
+        let savedCal = try XCTUnwrap(back.resourceCalendars.first { $0.uid == saved.calendarUID })
+        XCTAssertEqual(savedCal.exceptions.map(\.start), [MPPTime.date(2027, 1, 6)])
+        XCTAssertEqual(savedCal.exceptions.map(\.working), [[]])
+
+        let table = CalendarTable(root: try MPP14File(bytes: bytes).root)
+        let row = try XCTUnwrap(table.rows.first { table.uid(of: $0) == saved.calendarUID })
+        XCTAssertEqual(row.meta[8] & 0x40, 0x40)
+        XCTAssertEqual(row.meta[9] & 0x01, 0)
     }
 
     // MARK: - Scheduling in the resource's calendar

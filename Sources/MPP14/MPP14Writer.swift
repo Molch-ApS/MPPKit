@@ -2679,11 +2679,21 @@ private struct CalendarBuild {
             }
             if let name { vars.append((uid, MPP.CalendarVar.name, name)) }
             if let data { vars.append((uid, MPP.CalendarVar.data, data)) }
-            // A resource calendar's meta: byte 2 counts its var entries, and
-            // byte 9 bit 0 flags its definition blob (byte 8 is left as is).
+            // A resource calendar's meta: byte 2 counts its var entries and
+            // one bit flags its definition blob. Project 2010/2013 files put
+            // that bit in byte 9 (0x01), Microsoft 365 in byte 8 (0x40). The
+            // template says which: only its newer base rows set 0x80 in
+            // byte 8, and Project ignores a blob flagged the other way.
+            let modernMeta = table.rows.contains {
+                table.isBase($0) && $0.meta.count > 8 && ($0.meta[8] & 0x80) != 0
+            }
             if let i = rows.indices.last, rows[i].meta.count > 9 {
                 rows[i].meta[2] = UInt8(vars.filter { $0.uid == uid }.count)
-                rows[i].meta[9] = (rows[i].meta[9] & ~0x01) | (data != nil ? 0x01 : 0)
+                if modernMeta {
+                    rows[i].meta[8] = (rows[i].meta[8] & ~0x40) | (data != nil ? 0x40 : 0)
+                } else {
+                    rows[i].meta[9] = (rows[i].meta[9] & ~0x01) | (data != nil ? 0x01 : 0)
+                }
             }
         }
         return uid
