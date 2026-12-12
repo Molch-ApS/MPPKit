@@ -125,6 +125,21 @@ final class SchedulerOracleTests: XCTestCase {
         XCTAssertEqual(p.freeFloatMinutes(uid: 2), 5 * 480)
     }
 
+    /// A link to a task that isn't in the plan is skipped when free float is
+    /// worked out, instead of stopping the program.
+    func testFreeFloatSkipsALinkToAMissingTask() throws {
+        var p = plan([task(1, 2), task(2, 3)], [Relation(predUID: 1, succUID: 2)])
+        try Scheduler.schedule(&p)
+        p.relations.append(Relation(predUID: 2, succUID: 99))
+        var percent = Relation(predUID: 98, succUID: 1)
+        percent.lagUnits = "%"
+        percent.lagDays = 0.5
+        p.relations.append(percent)
+        let floats = p.freeFloats()
+        XCTAssertEqual(floats[1], 0)
+        XCTAssertNotNil(floats[2])
+    }
+
     // MARK: 5. Changing units on a fixed-units task
 
     /// A fixed-units task keeps its work when its units change, and its

@@ -192,8 +192,8 @@ extension Project {
         func back(_ date: Date, _ rel: Relation) -> Date {
             let minutes: Int
             if rel.lagIsPercent {
-                let pred = byUID[rel.predUID]!
-                minutes = Int.clamped(rel.lagDays * Double(Int.clamped(pred.durationDays * Double(minutesPerDay))))
+                let predDays = byUID[rel.predUID]?.durationDays ?? 0
+                minutes = Int.clamped(rel.lagDays * Double(Int.clamped(predDays * Double(minutesPerDay))))
             } else {
                 minutes = Int.clamped(rel.lagDays * Double(minutesPerDay))
             }
@@ -210,8 +210,9 @@ extension Project {
             var gap: Int?
             for rel in rels {
                 var refStart: Date?, refFinish: Date?
+                // A link to a task that isn't in the plan is skipped, not trapped on.
                 for succ in leaves(rel.succUID) {
-                    let sc = byUID[succ]!
+                    guard let sc = byUID[succ] else { continue }
                     if let es = earlyStart(sc) { refStart = min(refStart ?? es, es) }
                     if let ef = earlyFinish(sc) { refFinish = min(refFinish ?? ef, ef) }
                 }
