@@ -3,7 +3,7 @@
 Each release is also on [GitHub](https://github.com/Molch-ApS/MPPKit/releases),
 with every pull request in it. Releases before 0.6.0 are described only there.
 
-## 0.14.2
+## 0.14.3
 
 ### Fixed
 
@@ -11,7 +11,12 @@ with every pull request in it. Releases before 0.6.0 are described only there.
   like a link to a task the file doesn't have. A file from another tool with
   such a link didn't open at all ("task 47 cannot depend on itself"; in MPX,
   "dependency cycle"), MPP-Studio #1322. A cycle through several tasks is still
-  refused.
+  refused (#65).
+
+## 0.14.2
+
+### Fixed
+
 - Free float skips a link to a task that isn't in the plan, where it stopped
   the program (#64).
 
