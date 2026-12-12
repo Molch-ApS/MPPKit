@@ -676,7 +676,9 @@ public enum MSPDI {
             asg.levelingDelay = Double(a["LevelingDelay"].flatMap(Int.init) ?? 0) * levelingDelayMinutes(delayFormat, p)
             p.assignments.append(asg)
         }
-        p.relations.removeAll { !taskUIDs.contains($0.predUID) || !taskUIDs.contains($0.succUID) }
+        // A link to a task the file doesn't have, or from a task to itself (MPP-Studio#1322:
+        // a file from another tool didn't open at all), is no link Project holds.
+        p.relations.removeAll { $0.predUID == $0.succUID || !taskUIDs.contains($0.predUID) || !taskUIDs.contains($0.succUID) }
         p.inferSplitGaps()
         // Microsoft Project takes dates to 31 December 2149, and an .mpp holds none later
         // (MPP-Studio#1079): a calendar's exceptions end there, anything else is refused.

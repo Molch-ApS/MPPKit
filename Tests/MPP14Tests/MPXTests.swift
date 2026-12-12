@@ -374,6 +374,22 @@ final class MPXTests: XCTestCase {
         }
     }
 
+    /// MPP-Studio#1322: a task's link to itself is left out, like a link to a task that's gone.
+    func testLinkToItselfIsLeftOut() throws {
+        let p = try project("""
+        MPX,MPPKit MPX test,1.0,1252
+        2,2,0,2,0,08:00,17:00,480,2400,20
+        3,0,/,0,:
+        4,Standard,,0,1,1,1,1,1,0
+        \(weekdays)
+        7,Self,01/05/2026 08:00,01/30/2026 17:00,0,Standard
+        10,1,2,3,4,5,6,39
+        11,1,A,1d,,,,1
+        11,2,B,1d,,,"1,2,9",1
+        """)
+        XCTAssertEqual(p.relations.map { "\($0.predUID)->\($0.succUID)" }, ["1->2"])
+    }
+
     func testDependencyCycleIsAClearError() {
         let text = """
         MPX,MPPKit MPX test,1.0,1252
