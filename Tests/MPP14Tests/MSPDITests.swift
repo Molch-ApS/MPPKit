@@ -348,6 +348,31 @@ final class MSPDITests: XCTestCase {
         }
     }
 
+    /// #1322: a file from another tool linked task 47 to itself, and the plan didn't open
+    /// at all ("task 47 cannot depend on itself"). That link and one to a task the file
+    /// doesn't have are left out; the rest opens and can be saved as .mpp.
+    func testStrayLinksAreLeftOut() throws {
+        let xml = Data("""
+        <?xml version="1.0" encoding="UTF-8"?>
+        <Project xmlns="http://schemas.microsoft.com/project"><Name>Links</Name><StartDate>2026-12-07T08:00:00</StartDate>
+         <Tasks>
+          <Task><UID>1</UID><ID>1</ID><Name>Design</Name><OutlineLevel>1</OutlineLevel><Start>2026-12-07T08:00:00</Start><Finish>2026-12-07T17:00:00</Finish><Duration>PT8H0M0S</Duration></Task>
+          <Task><UID>2</UID><ID>2</ID><Name>Build</Name><OutlineLevel>1</OutlineLevel><Start>2026-12-08T08:00:00</Start><Finish>2026-12-08T17:00:00</Finish><Duration>PT8H0M0S</Duration>
+           <PredecessorLink><PredecessorUID>1</PredecessorUID><Type>1</Type></PredecessorLink>
+           <PredecessorLink><PredecessorUID>2</PredecessorUID><Type>1</Type></PredecessorLink>
+           <PredecessorLink><PredecessorUID>9</PredecessorUID><Type>1</Type></PredecessorLink>
+          </Task>
+         </Tasks></Project>
+        """.utf8)
+        let p = try MSPDI.project(from: xml)
+        XCTAssertEqual(p.relations.map { "\($0.predUID)->\($0.succUID)" }, ["1->2"])
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("Samples/Blank-Template.mpp")
+        let writer = try MPP14Writer(template: [UInt8](try Data(contentsOf: url)))
+        let back = try MPP14File(bytes: try writer.build(p)).readProject()
+        XCTAssertEqual(back.relations.map { "\($0.predUID)->\($0.succUID)" }, ["1->2"])
+    }
+
     func testNumbersMatchStringFormat() {
         var values: [Double] = [0, -0.0, 1, 0.5, 0.125, 0.375, 1.005, 2.675, 99.999, 100, 1234.5678, -0.004, -0.5, 0.004, 1e9]
         for _ in 0..<20000 { values.append(Double.random(in: -1000...1000)); values.append(Double(Int.random(in: 0...100_000)) / 1000) }

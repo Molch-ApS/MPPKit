@@ -660,9 +660,9 @@ public enum MPX {
         }
         project.normalizeOutline()
         // A link whose tasks are gone (a deleted row) is not part of the plan;
-        // Project ignores it too.
+        // Project ignores it too. Nor is a task's link to itself (MPP-Studio#1322).
         let taskUIDs = Set(project.tasks.map(\.uid))
-        project.relations.removeAll { !taskUIDs.contains($0.predUID) || !taskUIDs.contains($0.succUID) }
+        project.relations.removeAll { $0.predUID == $0.succUID || !taskUIDs.contains($0.predUID) || !taskUIDs.contains($0.succUID) }
 
         // Assignments, after the outline so a summary row's own assignment can
         // be left out.
