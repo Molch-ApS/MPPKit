@@ -1,4 +1,4 @@
 # The MPXJ oracle's Python environment (see oracle.sh). Pinned so CI is
 # reproducible; Dependabot proposes upgrades.
-mpxj==16.12.0
+mpxj==16.12.2
 jpype1==1.8.1
