@@ -3,6 +3,19 @@
 Each release is also on [GitHub](https://github.com/Molch-ApS/MPPKit/releases),
 with every pull request in it. Releases before 0.6.0 are described only there.
 
+## 0.14.4
+
+### Added
+
+- `Project.variances(slot:)`: Start and Finish Variance for every task of a table
+  in one pass. Asking by uid searches the plan and builds the calendar for each
+  task, so a table of 4,000 tasks took over four times as long to draw
+  (MPP-Studio #1503).
+
+### Changed
+
+- Linking a phase builds the dependency graph once, not once for each task under it.
+
 ## 0.14.3
 
 ### Fixed

@@ -130,6 +130,13 @@ final class MPP14WriterTests: XCTestCase {
         try Scheduler.schedule(&p)
         XCTAssertEqual(p.startVarianceDays(uid: task.uid) ?? 0, 3, accuracy: 1e-6)
         XCTAssertGreaterThanOrEqual(p.finish ?? .distantPast, finishBefore ?? .distantFuture)
+        // The table's one pass gives every task what asking for it alone does.
+        let variances = p.variances(slot: 0)
+        for t in p.tasks {
+            XCTAssertEqual(variances(t).start, p.startVarianceDays(uid: t.uid), t.name)
+            XCTAssertEqual(variances(t).finish, p.finishVarianceDays(uid: t.uid), t.name)
+        }
+        XCTAssertTrue(p.tasks.contains { (variances($0).finish ?? 0) > 0 })
 
         let template = try MPP14Template.neutralized(try Fixture.bytes())
         let read = try MPP14File(bytes: try MPP14Writer(template: template).build(p)).readProject()

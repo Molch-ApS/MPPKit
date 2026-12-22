@@ -222,7 +222,8 @@ extension Project {
         if let s = subtree(of: succ), tasks[s].contains(where: { $0.uid == pred }) { return false }
         // The new link makes every task under `succ` depend on `pred`.
         let bound = subtree(of: succ).map { tasks[$0].map(\.uid) } ?? [succ]
-        if bound.contains(where: { reaches(from: $0, to: pred) }) { return false }
+        let graph = DependencyGraph(self)
+        if bound.contains(where: { graph.reaches(from: $0, to: pred) }) { return false }
         relations.removeAll { $0.predUID == pred && $0.succUID == succ }
         relations.append(Relation(predUID: pred, succUID: succ, type: type, lagDays: lagDays))
         return true
@@ -586,26 +587,33 @@ extension ConstraintType {
 // MARK: - Progress against the baseline
 
 extension Project {
-    /// Signed working days from `a` to `b` on the project calendar.
-    private func workingDays(from a: Date, to b: Date) -> Double {
+    /// Project's Start and Finish Variance of any task against the baseline in
+    /// `slot`, in working days on the project calendar, which is built once for
+    /// a whole pass. For a table of tasks: asking by uid searches the plan and
+    /// builds the calendar again for every row (#1503).
+    public func variances(slot: Int = 0) -> (ProjectTask) -> (start: Double?, finish: Double?) {
         let time = WorkingTime(calendar: calendar)
         let perDay = Double(max(1, minutesPerDay))
-        return a <= b ? Double(time.minutes(from: a, to: b)) / perDay
-                      : -Double(time.minutes(from: b, to: a)) / perDay
+        func days(from a: Date?, to b: Date?) -> Double? {
+            guard let a, let b else { return nil }
+            return Double(time.signedMinutes(from: a, to: b)) / perDay
+        }
+        return { t in
+            guard let base = t.baselines[slot] else { return (nil, nil) }
+            return (days(from: base.start, to: t.start), days(from: base.finish, to: t.finish))
+        }
     }
 
     /// Project's Start Variance, in working days: how far a task now starts
     /// after (positive) or before (negative) its baselined start. The app calls
     /// it float — the delay drawn as a dashed bar ahead of the task.
     public func startVarianceDays(uid: Int, slot: Int = 0) -> Double? {
-        guard let t = task(uid: uid), let s = t.start, let b = t.baselines[slot]?.start else { return nil }
-        return workingDays(from: b, to: s)
+        task(uid: uid).flatMap { variances(slot: slot)($0).start }
     }
 
     /// Project's Finish Variance, in working days. Negative: finished early.
     public func finishVarianceDays(uid: Int, slot: Int = 0) -> Double? {
-        guard let t = task(uid: uid), let f = t.finish, let b = t.baselines[slot]?.finish else { return nil }
-        return workingDays(from: b, to: f)
+        task(uid: uid).flatMap { variances(slot: slot)($0).finish }
     }
 
     /// Starts a task `days` working days after its baselined start, by giving
@@ -665,7 +673,8 @@ extension Project {
     public func finishForecastDays(slot: Int = 0) -> Double? {
         guard let span = baselineSpan(slot: slot),
               let finish = tasks.filter({ !$0.summary }).compactMap(\.finish).max() else { return nil }
-        return workingDays(from: span.upperBound, to: finish)
+        return Double(WorkingTime(calendar: calendar).signedMinutes(from: span.upperBound, to: finish))
+            / Double(max(1, minutesPerDay))
     }
 
     /// The project's % complete as Project rolls it up: each task's progress
