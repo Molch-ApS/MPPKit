@@ -497,6 +497,9 @@ public enum OLEPropertySet {
     /// Whether `s` is written in `codePage` without loss.
     private static func fits(_ s: String, codePage: UInt32) -> Bool {
         if codePage == 65001 || codePage == 1200 { return true }
+        #if !canImport(Darwin)
+        if let encoded = WindowsCodePage.encode(s, codePage: codePage) { return encoded.fits }
+        #endif
         guard let encoding = stringEncoding(codePage: codePage) else { return true }
         return s.data(using: encoding, allowLossyConversion: false) != nil
     }
@@ -520,6 +523,9 @@ public enum OLEPropertySet {
         switch codePage {
         case 65001: return Array(s.utf8)
         default:
+            #if !canImport(Darwin)
+            if let encoded = WindowsCodePage.encode(s, codePage: codePage) { return encoded.bytes }
+            #endif
             let encoding = stringEncoding(codePage: codePage) ?? .windowsCP1252
             return s.data(using: encoding, allowLossyConversion: true).map { [UInt8]($0) }
                 ?? Array(s.utf8)
@@ -561,11 +567,21 @@ public enum OLEPropertySet {
         switch codePage {
         case 1200: return decodeUTF16LE(raw)
         case 65001: return String(decoding: raw, as: UTF8.self)
-        default:
-            if let encoding = stringEncoding(codePage: codePage),
-               let s = String(bytes: raw, encoding: encoding) { return s }
-            // Latin-1 cannot fail, and preserves every byte value.
-            return String(raw.map { Character(Unicode.Scalar($0)) })
+        default: return decode(raw, codePage: codePage) ?? latin1(raw)
         }
+    }
+
+    /// `bytes` in a Windows code page as text, on every platform; nil when the
+    /// code page isn't known or the bytes aren't valid in it.
+    public static func decode(_ bytes: [UInt8], codePage: UInt32) -> String? {
+        #if !canImport(Darwin)
+        if let s = WindowsCodePage.decode(bytes, codePage: codePage) { return s }
+        #endif
+        return stringEncoding(codePage: codePage).flatMap { String(bytes: bytes, encoding: $0) }
+    }
+
+    /// Latin-1 cannot fail, and preserves every byte value.
+    private static func latin1(_ bytes: [UInt8]) -> String {
+        String(bytes.map { Character(Unicode.Scalar($0)) })
     }
 }

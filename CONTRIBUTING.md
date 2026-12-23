@@ -31,12 +31,13 @@ empty plan saved by Project.
   say what a field is and why it is read the way it is.
 - New source files start with the same licence header as the existing ones.
 
-CI builds and tests every pull request on macOS and iPadOS, runs the MPXJ
-oracle on the sample files and on files Microsoft Project saved (MPXJ's test
-corpus, fetched by `Tools/ci/fetch-corpus.sh`), checks every written file
-against the rules Project's own files keep (`mppdump check`), and checks
-licence headers and the agreement below. A pull request can merge once every check is green; it is squashed into
-one commit on `main`.
+CI tests every pull request on Linux, and on macOS and iPadOS when the code
+changes. It runs the MPXJ oracle on the sample files and on files Microsoft
+Project saved (MPXJ's test corpus, fetched by `Tools/ci/fetch-corpus.sh`),
+checks every written file against the rules Project's own files keep
+(`mppdump check`), and checks licence headers and the agreement below. A pull
+request can merge once every check is green; it is squashed into one commit on
+`main`.
 
 ## Contributor licence agreement
 

@@ -3,6 +3,15 @@
 Each release is also on [GitHub](https://github.com/Molch-ApS/MPPKit/releases),
 with every pull request in it. Releases before 0.6.0 are described only there.
 
+## 0.14.5
+
+### Fixed
+
+- Linux and WebAssembly: document properties and notes in a Windows code page
+  (1250 to 1254) read and write as they do on Apple platforms. Foundation has
+  no such code pages there, so "Zoë" in a plan's title was written as "ZoÃ«",
+  and "€", "’" and "–" in a note were lost.
+
 ## 0.14.4
 
 ### Added

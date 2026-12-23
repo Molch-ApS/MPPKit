@@ -1052,8 +1052,8 @@ public final class MPP14File {
         var codePage: UInt32 = 1252
         func flushBytes() {
             guard !pendingBytes.isEmpty else { return }
-            let encoding = OLEPropertySet.stringEncoding(codePage: codePage) ?? .windowsCP1252
-            let text = String(bytes: pendingBytes, encoding: encoding)
+            let known = OLEPropertySet.stringEncoding(codePage: codePage) == nil ? 1252 : codePage
+            let text = OLEPropertySet.decode(pendingBytes, codePage: known)
                 ?? String(pendingBytes.map { Character(Unicode.Scalar($0)) })
             units.append(contentsOf: text.utf16)
             pendingBytes.removeAll()

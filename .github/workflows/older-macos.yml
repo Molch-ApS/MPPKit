@@ -1,0 +1,40 @@
+# The Macs the pull requests don't use: Apple's older toolchain, weekly, on
+# GitHub's own runners, where waiting for a free one holds nothing up.
+name: Older macOS
+
+on:
+  schedule:
+    - cron: '23 5 * * 2'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test (macos-15, ${{ matrix.fixture }})
+    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        fixture: [MPPKit-Feature-Sample, Blank-Template, MPPKit-Diagnostic]
+    steps:
+      - uses: actions/checkout@v7
+      - name: Toolchain
+        run: xcodebuild -version && swift --version
+      - name: Fixture
+        run: mkdir -p Fixtures && cp "Samples/${{ matrix.fixture }}.mpp" Fixtures/
+      - name: Project-saved corpus
+        # MPXJ's Project 2010/2013 test files, at a pinned commit: the only
+        # files in CI that Project itself wrote. ConformanceTests holds them,
+        # and what the writer produces, to the rules Project's files keep.
+        run: Tools/ci/fetch-corpus.sh Corpus
+      - name: Build
+        run: swift build --build-tests -Xswiftc -warnings-as-errors
+      - name: Test
+        # The two left out are explained in ci.yml.
+        run: >-
+          swift test --skip-build --parallel
+          --skip SchedulingTests.testScheduleMatchesProjectOnSavedFiles
+          --skip MPP14WriterTests.testWrittenFileCarriesNoTemplateData
