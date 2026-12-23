@@ -581,7 +581,9 @@ private final class Session {
             }
         }
         var directWork: [Int: Double] = [:]
-        for (i, a) in project.assignments.enumerated() {
+        // A material's work is its quantity: none of it is the task's.
+        let material = Set(project.resources.filter { $0.type == "material" }.map(\.uid))
+        for (i, a) in project.assignments.enumerated() where !material.contains(a.resourceUID) {
             directWork[a.taskUID, default: 0] += keptWork[i] ? assignmentWork[i]
                 : Double(eff[a.taskUID]!.tenths) * W.workScale * a.units
         }
@@ -1683,7 +1685,8 @@ private final class Session {
             // timephased work while nothing it depends on has changed. The
             // first specs are the project's assignments, in order.
             let keepsWork = ownRow != nil && n < keptWork.count && keptWork[n]
-            let work = keepsWork ? assignmentWork[n] : Double(tenths) * W.workScale * spec.units
+            let material = rscByUID[Int(spec.resource)]?.type == "material"
+            let work = keepsWork || material ? assignmentWork[n] : Double(tenths) * W.workScale * spec.units
             var e = protoEditor
             // Its own var fields, less those written below; the prototype's
             // planned-work contour is what gets patched.

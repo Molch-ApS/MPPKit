@@ -597,8 +597,11 @@ extension Project {
         let assigned = assignmentWorkHours(keepingFrom: was)
         var children: [Int: [Int]] = [:]
         for t in tasks { children[t.parentUID, default: []].append(t.uid) }
+        // A material's quantity is no work of the task's.
+        let material = Set(resources.filter { $0.type == "material" }.map(\.uid))
         var direct: [Int: Double] = [:]
         for (i, a) in assignments.enumerated() where task(uid: a.taskUID) != nil {
+            guard !material.contains(a.resourceUID) else { continue }
             direct[a.taskUID, default: 0] += assigned[i]
         }
         func work(_ uid: Int) -> Double {
@@ -633,14 +636,17 @@ extension Project {
     /// splits, calendar and progress; otherwise the task's duration × units × hours
     /// per day. Project keeps an assignment's work as it is until one of
     /// these changes, and a contoured, part-time or overtime assignment does
-    /// not hold duration × units of it.
+    /// not hold duration × units of it. A material assignment's is its quantity
+    /// (`materialQuantity`), whatever the task's length.
     public func assignmentWorkHours(keepingFrom was: Project? = nil) -> [Double] {
         let hoursPerDay = Double(minutesPerDay) / 60
         let byUID = Dictionary(tasks.map { ($0.uid, $0) }, uniquingKeysWith: { a, _ in a })
         let kept = keepsAssignmentWork(keepingFrom: was)
+        let material = Dictionary(resources.filter { $0.type == "material" }.map { ($0.uid, $0) }, uniquingKeysWith: { a, _ in a })
         return assignments.indices.map { i in
             let a = assignments[i]
             guard let t = byUID[a.taskUID] else { return 0 }
+            if let r = material[a.resourceUID] { return materialQuantity(of: a, on: t, rate: r, in: was) }
             return kept[i] ? a.workHours : t.durationDays * hoursPerDay * a.units
         }
     }

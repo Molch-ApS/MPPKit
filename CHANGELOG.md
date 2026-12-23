@@ -11,6 +11,10 @@ with every pull request in it. Releases before 0.6.0 are described only there.
   (1250 to 1254) read and write as they do on Apple platforms. Foundation has
   no such code pages there, so "Zoë" in a plan's title was written as "ZoÃ«",
   and "€", "’" and "–" in a note were lost.
+- A material keeps its quantity. Recalculating, saving a baseline and writing
+  .mpp or Project XML took it for work and changed it with the task's duration
+  or percent complete: 4 tons became another amount, and so did their cost. A
+  fixed amount now stays, and an amount per day follows the duration.
 
 ## 0.14.4
 

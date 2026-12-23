@@ -274,8 +274,14 @@ public enum MSPDI {
             x.leaf("LevelingDelay", "\(delay.value)")
             x.leaf("LevelingDelayFormat", "\(delay.format)")
             x.leaf("Units", fixed2(a.units))
+            // A material's work is its quantity, whatever the task's length.
             let hours = a.workHours > 0 ? a.workHours
-                : (p.task(uid: a.taskUID).map { $0.durationDays * Double(p.minutesPerDay) / 60 * a.units } ?? 0)
+                : (p.task(uid: a.taskUID).map { t in
+                    if let r = p.resources.first(where: { $0.uid == a.resourceUID }), r.type == "material" {
+                        return p.materialQuantity(of: a, on: t, rate: r, in: nil)
+                    }
+                    return t.durationDays * Double(p.minutesPerDay) / 60 * a.units
+                } ?? 0)
             x.leaf("Work", duration(minutes: Int.clamped(hours * 60)))
             x.close("Assignment")
         }
