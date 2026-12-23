@@ -139,14 +139,9 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - uses: actions/setup-python@v7
-        with:
-          python-version: '3.13'
-          cache: pip
-          cache-dependency-path: Tools/mpxj-oracle/requirements.txt
       - name: MPXJ environment
         run: |
-          python -m venv Tools/mpxj-oracle/.venv
+          python3 -m venv Tools/mpxj-oracle/.venv
           Tools/mpxj-oracle/.venv/bin/pip install -q -r Tools/mpxj-oracle/requirements.txt
       - name: Build mppdump
         run: swift build -c release --product mppdump
