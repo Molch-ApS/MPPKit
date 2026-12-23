@@ -133,15 +133,19 @@ public struct HolidayDay: Sendable, Identifiable {
     /// Off for customary days — Christmas Eve in Sweden, New Year's Eve in
     /// Denmark — that are widely but not officially taken.
     public let defaultOn: Bool
+    /// The first year it is a day off, for one made since: Christmas Eve in
+    /// Poland, from 2025. Nil for the older ones.
+    public let since: Int?
 
     init(_ id: String, _ name: String, _ localName: String = "", _ rule: HolidayRule,
-         _ observance: HolidayObservance = .none, on: Bool = true) {
+         _ observance: HolidayObservance = .none, on: Bool = true, since: Int? = nil) {
         self.id = id
         self.name = name
         self.localName = localName
         self.rule = rule
         self.observance = observance
         self.defaultOn = on
+        self.since = since
     }
 }
 
@@ -215,12 +219,13 @@ public struct HolidaySelection: Codable, Equatable, Hashable, Sendable, Identifi
 // MARK: - Dates
 
 extension HolidayCountry {
-    /// Each day's observed date in `year`, in the catalog's order.
+    /// Each day's observed date in `year`, in the catalog's order. A day off
+    /// made in a later year is left out.
     public func dates(in year: Int) -> [(day: HolidayDay, date: Date)] {
         var taken = Set<Int>()
         var out: [(HolidayDay, Date)] = []
         // Fixed days first, in date order, so a substitute lands after them.
-        let ordered = days.map { ($0, $0.rule.date(in: year)) }.sorted { $0.1 < $1.1 }
+        let ordered = days.filter { ($0.since ?? year) <= year }.map { ($0, $0.rule.date(in: year)) }.sorted { $0.1 < $1.1 }
         for (day, actual) in ordered {
             var date = actual
             let weekday = MPPTime.weekday(actual)
@@ -623,6 +628,77 @@ public enum HolidayCatalog {
             H(D("es-constitution", "Constitution Day", "Día de la Constitución", .fixed(month: 12, day: 6))),
             H(D("es-immaculate", "Immaculate Conception", "Inmaculada Concepción", .fixed(month: 12, day: 8))),
             H(D("es-xmas", "Christmas Day", "Navidad", .fixed(month: 12, day: 25))),
+        ]),
+        HolidayCountry(id: "PL", code: "PL", name: "Poland", region: nil,
+                       note: "Public holidays (dni ustawowo wolne od pracy). Christmas Eve is one since 2025.",
+                       holidays: [
+            H(D("pl-nyd", "New Year’s Day", "Nowy Rok", .fixed(month: 1, day: 1))),
+            H(D("pl-epiphany", "Epiphany", "Święto Trzech Króli", .fixed(month: 1, day: 6))),
+            H("pl-easter", "Easter", "Wielkanoc", [
+                D("pl-eastersun", "Easter Sunday", "Niedziela Wielkanocna", .easter(0)),
+                D("pl-eastermon", "Easter Monday", "Poniedziałek Wielkanocny", .easter(1)),
+            ]),
+            H(D("pl-labour", "Labour Day", "Święto Pracy", .fixed(month: 5, day: 1))),
+            H(D("pl-constitution", "Constitution Day", "Święto Konstytucji 3 Maja", .fixed(month: 5, day: 3))),
+            H(D("pl-whitsun", "Whit Sunday", "Zielone Świątki", .easter(49))),
+            H(D("pl-corpus", "Corpus Christi", "Boże Ciało", .easter(60))),
+            H(D("pl-assumption", "Assumption Day", "Wniebowzięcie NMP", .fixed(month: 8, day: 15))),
+            H(D("pl-allsaints", "All Saints’ Day", "Wszystkich Świętych", .fixed(month: 11, day: 1))),
+            H(D("pl-independence", "Independence Day", "Święto Niepodległości", .fixed(month: 11, day: 11))),
+            H("pl-christmas", "Christmas", "Boże Narodzenie", [
+                D("pl-xmaseve", "Christmas Eve", "Wigilia", .fixed(month: 12, day: 24), since: 2025),
+                D("pl-xmas", "Christmas Day", "Pierwszy dzień Bożego Narodzenia", .fixed(month: 12, day: 25)),
+                D("pl-boxing", "St Stephen’s Day", "Drugi dzień Bożego Narodzenia", .fixed(month: 12, day: 26)),
+            ]),
+        ]),
+        HolidayCountry(id: "AT", code: "AT", name: "Austria", region: nil,
+                       note: "Public holidays (gesetzliche Feiertage). Good Friday isn’t one.",
+                       holidays: [
+            H(D("at-nyd", "New Year’s Day", "Neujahr", .fixed(month: 1, day: 1))),
+            H(D("at-epiphany", "Epiphany", "Heilige Drei Könige", .fixed(month: 1, day: 6))),
+            H("at-easter", "Easter", "Ostern", [
+                D("at-goodfri", "Good Friday", "Karfreitag", .easter(-2), on: false),
+                D("at-eastermon", "Easter Monday", "Ostermontag", .easter(1)),
+            ]),
+            H(D("at-labour", "Labour Day", "Staatsfeiertag", .fixed(month: 5, day: 1))),
+            H(D("at-ascension", "Ascension Day", "Christi Himmelfahrt", .easter(39))),
+            H(D("at-whitmon", "Whit Monday", "Pfingstmontag", .easter(50))),
+            H(D("at-corpus", "Corpus Christi", "Fronleichnam", .easter(60))),
+            H(D("at-assumption", "Assumption Day", "Mariä Himmelfahrt", .fixed(month: 8, day: 15))),
+            H(D("at-national", "National Day", "Nationalfeiertag", .fixed(month: 10, day: 26))),
+            H(D("at-allsaints", "All Saints’ Day", "Allerheiligen", .fixed(month: 11, day: 1))),
+            H(D("at-immaculate", "Immaculate Conception", "Mariä Empfängnis", .fixed(month: 12, day: 8))),
+            H("at-christmas", "Christmas", "Weihnachten", [
+                D("at-xmaseve", "Christmas Eve", "Heiliger Abend", .fixed(month: 12, day: 24), on: false),
+                D("at-xmas", "Christmas Day", "Christtag", .fixed(month: 12, day: 25)),
+                D("at-boxing", "St Stephen’s Day", "Stefanitag", .fixed(month: 12, day: 26)),
+            ]),
+            H(D("at-nye", "New Year’s Eve", "Silvester", .fixed(month: 12, day: 31), on: false)),
+        ]),
+        // Only 1 August is federal law; the cantons decide the rest. New Year,
+        // Ascension and Christmas Day are kept in all 26.
+        HolidayCountry(id: "CH", code: "CH", name: "Switzerland", region: "Nationwide",
+                       note: "The days every canton or almost every canton keeps. Turn on the ones your canton adds.",
+                       holidays: [
+            H(D("ch-nyd", "New Year’s Day", "Neujahr", .fixed(month: 1, day: 1))),
+            H(D("ch-berchtold", "St Berchtold’s Day", "Berchtoldstag", .fixed(month: 1, day: 2), on: false)),
+            H(D("ch-epiphany", "Epiphany", "Heilige Drei Könige", .fixed(month: 1, day: 6), on: false)),
+            H("ch-easter", "Easter", "Ostern", [
+                D("ch-goodfri", "Good Friday", "Karfreitag", .easter(-2)),
+                D("ch-eastermon", "Easter Monday", "Ostermontag", .easter(1)),
+            ]),
+            H(D("ch-labour", "Labour Day", "Tag der Arbeit", .fixed(month: 5, day: 1), on: false)),
+            H(D("ch-ascension", "Ascension Day", "Auffahrt", .easter(39))),
+            H(D("ch-whitmon", "Whit Monday", "Pfingstmontag", .easter(50))),
+            H(D("ch-corpus", "Corpus Christi", "Fronleichnam", .easter(60), on: false)),
+            H(D("ch-national", "National Day", "Bundesfeier", .fixed(month: 8, day: 1))),
+            H(D("ch-assumption", "Assumption Day", "Mariä Himmelfahrt", .fixed(month: 8, day: 15), on: false)),
+            H(D("ch-allsaints", "All Saints’ Day", "Allerheiligen", .fixed(month: 11, day: 1), on: false)),
+            H(D("ch-immaculate", "Immaculate Conception", "Mariä Empfängnis", .fixed(month: 12, day: 8), on: false)),
+            H("ch-christmas", "Christmas", "Weihnachten", [
+                D("ch-xmas", "Christmas Day", "Weihnachtstag", .fixed(month: 12, day: 25)),
+                D("ch-boxing", "St Stephen’s Day", "Stephanstag", .fixed(month: 12, day: 26)),
+            ]),
         ]),
     ]
 }

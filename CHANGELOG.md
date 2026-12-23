@@ -3,6 +3,14 @@
 Each release is also on [GitHub](https://github.com/Molch-ApS/MPPKit/releases),
 with every pull request in it. Releases before 0.6.0 are described only there.
 
+## 0.14.6
+
+### Added
+
+- Public holidays for Poland, Austria and Switzerland, with Corpus Christi and the
+  other feasts that move. A `HolidayDay` can have the first year it is a day off
+  (`since`): Christmas Eve in Poland, from 2025.
+
 ## 0.14.5
 
 ### Changed
