@@ -53,6 +53,38 @@ final class ProtectionTests: XCTestCase {
             """))
     }
 
+    /// Apple platforms hash and encrypt with the system's library, the others with
+    /// ours: both must give these bytes, at every length around a block's end.
+    func testHashesOfLongAndOddLengths() {
+        let message = (0..<10_007).map { UInt8(truncatingIfNeeded: $0 * 7 + 3) }
+        XCTAssertEqual(Crypto.sha1(message), hex("0f14e5aa64266720b4cf2ddd47c083b3e16ed927"))
+        XCTAssertEqual(Crypto.sha512(message), hex("0a7f08ab43d314c2c821ab43698a0d6d56131f0185b981bba0ae361c3e891e93"
+                                                   + "88412130c12a700ab05948d0b062c045ff58b1158ca8f5e8aafdff87a81043d1"))
+        var sha1: [UInt8] = [], sha512: [UInt8] = []
+        for n in 0...260 { sha1 = Crypto.sha1(sha1 + message[..<n]); sha512 = Crypto.sha512(sha512 + message[..<n]) }
+        XCTAssertEqual(sha1, hex("fe7d2ad78d6d603b177045553dabad8f93eb79ba"))
+        XCTAssertEqual(sha512, hex("6cea28ec4af7d8fe028ed5cf118fd547cbd38c48e4fc7ba290e353142dc8c893"
+                                   + "2f6e43f23ec954e8d8289099dec762c6ad26586df60b90f462527210d93e248a"))
+    }
+
+    func testCBCOfManyBlocks() {
+        let data = (0..<4096).map { UInt8(truncatingIfNeeded: $0 * 11 + 5) }, iv = Array(data[100..<116])
+        for size in [16, 24, 32] {
+            let aes = Crypto.AES(key: Array(data[..<size]))
+            let secret = aes.encryptCBC(data, iv: iv)
+            XCTAssertEqual(aes.decryptCBC(secret, iv: iv), data)
+            // The same, a block at a time.
+            var chained: [UInt8] = [], last = iv
+            for at in stride(from: 0, to: data.count, by: 16) {
+                last = zip(last, data[at..<at + 16]).map { $0 ^ $1 }
+                aes.encrypt(&last)
+                chained += last
+            }
+            XCTAssertEqual(secret, chained)
+        }
+        XCTAssertEqual(Crypto.AES(key: Array(data[..<32])).encryptCBC([], iv: iv), [])
+    }
+
     func testAES() {
         // FIPS 197, appendix C.1 and C.3.
         let plain = hex("00112233445566778899aabbccddeeff")
