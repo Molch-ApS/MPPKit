@@ -75,6 +75,45 @@ final class CalendarSetupTests: XCTestCase {
         return Dictionary(uniqueKeysWithValues: c.dates(in: year).map { ($0.day.id, MPPTime.iso($0.date)) })
     }
 
+    /// Poland, Austria and Switzerland, with the feasts that move (Easter is 28 March in 2027).
+    func testPolandAustriaAndSwitzerland() {
+        func dates(_ id: String, _ year: Int, on: Bool = true) -> [String: String] {
+            let c = HolidayCatalog.country(id)!
+            return Dictionary(uniqueKeysWithValues: c.dates(in: year).filter { !on || $0.day.defaultOn }.map { ($0.day.id, String(MPPTime.iso($0.date).prefix(10))) })
+        }
+        let pl = dates("PL", 2027)
+        XCTAssertEqual(pl.count, 14)
+        XCTAssertEqual(pl["pl-eastermon"], "2027-03-29")
+        XCTAssertEqual(pl["pl-whitsun"], "2027-05-16")
+        XCTAssertEqual(pl["pl-corpus"], "2027-05-27")
+        XCTAssertEqual(pl["pl-xmaseve"], "2027-12-24")
+        XCTAssertEqual(dates("PL", 2025)["pl-xmaseve"], "2025-12-24")
+        XCTAssertNil(dates("PL", 2024)["pl-xmaseve"], "a working day until 2025")
+        XCTAssertEqual(dates("PL", 2024).count, 13)
+
+        let at = dates("AT", 2027)
+        XCTAssertEqual(at.count, 13)
+        XCTAssertEqual(at["at-ascension"], "2027-05-06")
+        XCTAssertEqual(at["at-corpus"], "2027-05-27")
+        XCTAssertNil(at["at-goodfri"])
+
+        let ch = dates("CH", 2027)
+        XCTAssertEqual(ch.count, 8)
+        XCTAssertEqual(ch["ch-national"], "2027-08-01")
+        XCTAssertEqual(dates("CH", 2027, on: false)["ch-berchtold"], "2027-01-02")
+
+        var cal = ProjectCalendar(name: "Standard")
+        cal.holidays = [HolidaySelection(country: "PL"), HolidaySelection(country: "AT")]
+        cal.syncHolidays(years: 2027...2027)
+        XCTAssertTrue(cal.exceptions.contains { $0.name == "Corpus Christi (PL, AT)" })
+        XCTAssertTrue(cal.exceptions.allSatisfy(ProjectCalendar.isHolidayException))
+    }
+
+    func testEveryDayInTheCatalogHasItsOwnID() {
+        let ids = HolidayCatalog.all.flatMap { $0.days.map(\.id) }
+        XCTAssertEqual(ids.count, Set(ids).count)
+    }
+
     func testDanishMovableFeasts2026() {
         let d = dates("DK", 2026)
         XCTAssertEqual(d["dk-maundy"], "2026-04-02")
