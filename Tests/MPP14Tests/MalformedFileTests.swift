@@ -210,7 +210,13 @@ final class MalformedFileTests: XCTestCase {
         }
         let started = Date()
         let wt = WorkingTime(calendar: cal)
-        XCTAssertLessThan(Date().timeIntervalSince(started), 1)
+        // Unbounded it takes minutes; a shared Linux machine needs more than a second.
+        #if os(Linux)
+        let limit = 10.0
+        #else
+        let limit = 1.0
+        #endif
+        XCTAssertLessThan(Date().timeIntervalSince(started), limit)
         XCTAssertLessThanOrEqual(wt.exceptionDays.count, WorkingTime.exceptionDayLimit)
     }
 

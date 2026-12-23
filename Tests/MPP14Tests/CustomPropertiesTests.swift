@@ -149,6 +149,18 @@ final class CustomPropertiesTests: XCTestCase {
         XCTAssertEqual(OLEPropertySet.updatingUserProperties(moved, [:]), moved)
     }
 
+    /// Windows' code pages read the same on every platform.
+    func testWindowsCodePages() {
+        XCTAssertEqual(OLEPropertySet.decode([0x80, 0x92, 0x96, 0xC5, 0xE6], codePage: 1252), "€’–Åæ")
+        XCTAssertEqual(OLEPropertySet.decode([0xA3, 0xF3, 0x64, 0x9F], codePage: 1250), "Łódź")
+        XCTAssertEqual(OLEPropertySet.decode([0xCF, 0xEB, 0xE0, 0xED], codePage: 1251), "План")
+        XCTAssertEqual(OLEPropertySet.decode([0xD3, 0xF7, 0xDD, 0xE4, 0xE9, 0xEF], codePage: 1253), "Σχέδιο")
+        XCTAssertEqual(OLEPropertySet.decode([0xDE, 0xFD, 0xF0], codePage: 1254), "Şığ")
+        // A note's \'hh bytes are in the note's own code page.
+        XCTAssertEqual(MPP14File.decodeRTFNotes(Array(#"{\rtf1\ansi\ansicpg1250\'a3\'f3d\'9f}"#.utf8)), "Łódź")
+        XCTAssertEqual(MPP14File.decodeRTFNotes(Array(#"{\rtf1\ansi\ansicpg1252 It\'92s}"#.utf8)), "It’s")
+    }
+
     /// Text a 1252 section can't hold makes it UTF-8; what it had is kept.
     func testTextOutsideTheCodePageMakesTheSectionUTF8() throws {
         let dsi = try templateDSI()
