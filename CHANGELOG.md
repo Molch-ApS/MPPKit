@@ -5,6 +5,12 @@ with every pull request in it. Releases before 0.6.0 are described only there.
 
 ## 0.14.5
 
+### Changed
+
+- Password-protected plans: on Apple platforms SHA-1, SHA-512 and AES come from the
+  system (CommonCrypto), and MPPKit's own code for them isn't compiled in. Linux and
+  WebAssembly keep the Swift code. The files are the same.
+
 ### Fixed
 
 - Linux and WebAssembly: document properties and notes in a Windows code page

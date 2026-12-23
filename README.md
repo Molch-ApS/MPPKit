@@ -195,9 +195,10 @@ unlocks a read password before it reads, throws `MPPError.passwordProtected`
 when the password is missing and `MPPError.wrongPassword` when it is wrong,
 and sets `Project.isReadOnly` for a file with a write reservation or read-only
 recommended. `MPP14File` takes the same password. A protected file is
-protected again after the writer builds it. Passwords are never kept. The
-crypto is plain Swift (`Crypto.swift`), so it also runs where no system
-library does, such as WebAssembly. `ProtectionTests` and `PasswordTests`
+protected again after the writer builds it. Passwords are never kept. On
+Apple platforms the crypto is the system's (`CryptoApple.swift`, CommonCrypto);
+Linux and WebAssembly use plain Swift (`CryptoSwift.swift`), which an Apple
+build doesn't compile. `ProtectionTests` and `PasswordTests`
 check it against plans Project protected, and Project opens the files MPPKit
 protects with the same passwords.
 
