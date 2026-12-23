@@ -26,6 +26,13 @@ final class CostCalculationTests: XCTestCase {
         try MPP14File(path: Self.plans.appendingPathComponent("\(scenario).mpp").path).readProject()
     }
 
+    /// The plan written over the scenario's file (over the blank template without one) and read again.
+    private func reread(_ p: Project, from scenario: String?) throws -> Project {
+        let template = scenario.map { Self.plans.appendingPathComponent("\($0).mpp") }
+            ?? Self.root.appendingPathComponent("Samples/Blank-Template.mpp")
+        return try MPP14File(bytes: MPP14Writer(template: [UInt8](try Data(contentsOf: template))).build(p)).readProject()
+    }
+
     private func d(_ y: Int, _ m: Int, _ day: Int, _ h: Int = 0) -> Date { MPPTime.date(y, m, day, h, 0) }
 
     private func task(_ uid: Int, _ name: String, _ days: Double,
@@ -199,6 +206,60 @@ final class CostCalculationTests: XCTestCase {
         XCTAssertEqual(p.task(uid: 1)?.cost, 5)
         XCTAssertEqual(p.resources.first { $0.name == "Steel" }?.cost, 5)
         XCTAssertEqual(saved.tasks.map(\.cost), [5, 65])
+    }
+
+    /// Progress on a task, or a longer one, buys no more of a fixed amount: the
+    /// saved file still says 4 tons, on the assignment and in its cost.
+    func testAFixedMaterialKeepsItsQuantityWhenItsTaskChanges() throws {
+        let edits: [(inout Project) -> Void] = [
+            { $0.tasks[0].percentComplete = 50 },
+            { $0.tasks[0].durationDays = 5 },
+        ]
+        for edit in edits {
+            var p = try project("material-fixed")
+            let was = p
+            edit(&p)
+            try Scheduler.schedule(&p)
+            p.recalculateCosts(keepingFrom: was)
+            XCTAssertEqual(p.assignmentWorkHours(keepingFrom: was), [4])
+            var back = try reread(p, from: "material-fixed")
+            XCTAssertEqual(back.assignments[0].units, 4)
+            XCTAssertEqual(back.assignments[0].workHours, 4)
+            XCTAssertEqual(back.tasks[0].cost, 110)
+            back.recalculateCosts()
+            XCTAssertEqual(back.tasks[0].cost, 110)
+        }
+    }
+
+    /// Two units a day do follow the days: 5 days use 10, at 10 each plus 5 a use.
+    func testAVariableMaterialFollowsItsTasksLength() throws {
+        var p = try project("material-variable")
+        let was = p
+        let i = try XCTUnwrap(p.tasks.firstIndex { $0.uid == 2 })
+        p.tasks[i].durationDays = 5
+        try Scheduler.schedule(&p)
+        p.recalculateCosts(keepingFrom: was)
+        XCTAssertEqual(p.task(uid: 2)?.cost, 105)
+        let back = try reread(p, from: "material-variable")
+        XCTAssertEqual(back.assignments.first { $0.taskUID == 2 }?.workHours, 10)
+        XCTAssertEqual(back.task(uid: 2)?.cost, 105)
+    }
+
+    /// A plan built in code: 8 m³ are 8 in the file and in a baseline, and the
+    /// task and its resources have no hours of work from them.
+    func testAMaterialInANewPlanIsSavedAsItsQuantity() throws {
+        let r = resource(name: "Concrete", type: "material", rates: [PayRate(standardPerHour: 128)])
+        var p = plan([r], [task(1, "slab", 3)], [Assignment(taskUID: 1, resourceUID: 1, units: 8)])
+        try Scheduler.schedule(&p)
+        p.recalculateCosts()
+        p.setBaseline()
+        XCTAssertEqual(p.assignments[0].baselines[0]?.workHours, 8)
+        XCTAssertEqual(p.tasks[0].baselines[0]?.workHours, 0)
+        var back = try reread(p, from: nil)
+        XCTAssertEqual(back.assignments[0].workHours, 8)
+        XCTAssertEqual(back.tasks[0].workHours, 0)
+        back.recalculateCosts()
+        XCTAssertEqual(back.tasks[0].cost, 1024)
     }
 
     /// `cost-resource`: the assignment's own 500 is the cost and 200 is actual;

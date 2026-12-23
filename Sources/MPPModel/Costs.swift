@@ -47,7 +47,8 @@ extension Project {
             let (cost, actual): (Double, Double)
             switch r.type {
             case "material":
-                (cost, actual) = Self.materialCost(of: a, on: t, rates: table, accrual: r.accrueAt,
+                (cost, actual) = Self.materialCost(of: a, on: t, quantity: materialQuantity(of: a, on: t, rate: r, in: was),
+                                                   rates: table, accrual: r.accrueAt,
                                                    variable: r.materialRatePerDay, time: time(t),
                                                    minutesPerDay: minutesPerDay)
             case "cost":
@@ -187,22 +188,34 @@ extension Project {
         return ((total * 100).rounded() / 100, (actual * 100).rounded() / 100)
     }
 
+    /// How much of a material an assignment uses. A file puts it in the
+    /// assignment's work: 4 for a fixed 4 tons, 6 for 2 a day over 3 days. With
+    /// the plan as it was (`was`), a changed task leaves a fixed amount as it
+    /// is, and a variable one follows the task's length and the units. A plan
+    /// built in code has no work to read: its units are the quantity, times the
+    /// days for a variable rate.
+    func materialQuantity(of a: Assignment, on t: ProjectTask, rate r: Resource, in was: Project?) -> Double {
+        let units = max(0, a.units)
+        guard a.workHours > 0 else { return r.materialRatePerDay ? units * t.durationDays : units }
+        guard let was, let wt = was.task(uid: t.uid),
+              let wa = was.assignments.first(where: { $0.taskUID == a.taskUID && $0.resourceUID == a.resourceUID }),
+              wa.workHours == a.workHours else { return a.workHours }
+        if abs(wa.workHours - wa.units) < 0.0001 { return units }
+        let before = wa.units * wt.durationDays
+        return before > 0 ? a.workHours * (units * t.durationDays) / before : a.workHours
+    }
+
     /// One material assignment's cost and actual cost: the quantity consumed
-    /// at the standard rate in force, plus the table's cost per use. A file
-    /// puts the consumed quantity in the assignment's work (4 tons for a fixed
-    /// amount, 6 tons for 2 a day over 3 days); a plan built in code has none,
-    /// so its units are the quantity, times the days for a variable rate. A
+    /// at the standard rate in force, plus the table's cost per use. A
     /// variable rate's quantity is spread over the rate periods; a fixed amount
     /// is taken at the rate in force when the task starts.
-    static func materialCost(of a: Assignment, on t: ProjectTask, rates: [PayRate], accrual: String,
+    static func materialCost(of a: Assignment, on t: ProjectTask, quantity: Double, rates: [PayRate], accrual: String,
                              variable: Bool, time: WorkingTime, minutesPerDay: Int) -> (Double, Double) {
         guard let start = t.start, let finish = t.finish, !rates.isEmpty else { return (0, 0) }
         let first = rates.first { ($0.until ?? .distantFuture) > start } ?? rates[rates.count - 1]
-        let units = max(0, a.units)
         let percent = min(100, max(0, t.percentComplete))
         let minutes = Int.clamped(t.durationDays * Double(minutesPerDay))
         let done = Int.clamped(Double(minutes) * Double(percent) / 100)
-        let quantity = a.workHours > 0 ? a.workHours : (variable ? units * t.durationDays : units)
         var total = 0.0, actual = 0.0
         if variable {
             let gaps = t.splits.filter { $0.workMinutes < minutes }
