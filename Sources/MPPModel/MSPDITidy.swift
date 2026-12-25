@@ -8,7 +8,11 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
+#if os(WASI)
+import FoundationEssentials
+#else
 import Foundation
+#endif
 
 /// Project XML from scripts, other tools and AI chats says the same things in other ways:
 /// `true` for `1`, `P5D` for `PT40H0M0S`, a date without its time, the same UID twice.
