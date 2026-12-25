@@ -44,7 +44,7 @@ final class MSPDITidyTests: XCTestCase {
         let names = Dictionary(p.tasks.map { ($0.uid, $0.name) }, uniquingKeysWith: { a, _ in a })
         return p.tasks.map { t in
             let links = p.relations.filter { $0.succUID == t.uid }.map { "\(names[$0.predUID] ?? "?") \($0.type)" }
-            return [t.name, t.start.map(MSPDITidyTests.day) ?? "-", t.finish.map(MSPDITidyTests.day) ?? "-", "\(t.durationDays ?? -1)d", "\(t.percentComplete)%",
+            return [t.name, t.start.map(MSPDITidyTests.day) ?? "-", t.finish.map(MSPDITidyTests.day) ?? "-", "\(t.durationDays)d", "\(t.percentComplete)%",
                     t.active ? "on" : "off", t.manual ? "manual" : "auto", links.joined(separator: ",")].joined(separator: " ")
         }
     }
