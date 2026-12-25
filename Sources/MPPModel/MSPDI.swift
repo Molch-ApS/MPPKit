@@ -811,8 +811,9 @@ public enum MSPDI {
         // Which side of the half-way point the exact a × 100 is: one rounding (fma), so its sign is exact.
         let past = (-(cents + 0.5)).addingProduct(a, 100)
         if past > 0 || (past == 0 && cents.truncatingRemainder(dividingBy: 2) == 1) { cents += 1 }
-        let c = Int(cents)
-        return "\(v.sign == .minus ? "-" : "")\(c / 100).\(pad(c % 100, 2))"
+        // Int64, as an Int of 32 bits (WebAssembly) ends at 21 million; past 92 quadrillion it stops there.
+        let c = cents < 9.2e18 ? Int64(cents) : 9_200_000_000_000_000_000
+        return "\(v.sign == .minus ? "-" : "")\(c / 100).\(pad(Int(c % 100), 2))"
     }
 
     private static func pad(_ n: Int, _ width: Int) -> String {
