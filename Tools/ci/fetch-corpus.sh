@@ -216,6 +216,6 @@ mkdir -p "$dir"
 for f in "${files[@]}"; do
     out="$dir/$(basename "$f")"
     [[ -s "$out" ]] && continue
-    curl -fsSL --retry 3 -o "$out" "https://raw.githubusercontent.com/joniles/mpxj/$commit/junit/data/$f"
+    curl -fsSL --retry 6 --retry-all-errors -o "$out" "https://raw.githubusercontent.com/joniles/mpxj/$commit/junit/data/$f"
 done
 echo "${#files[@]} Project-saved files in $dir"

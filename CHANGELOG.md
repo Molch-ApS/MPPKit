@@ -3,6 +3,24 @@
 Each release is also on [GitHub](https://github.com/Molch-ApS/MPPKit/releases),
 with every pull request in it. Releases before 0.6.0 are described only there.
 
+## Unreleased
+
+### Added
+
+- `MSPDI.reading(_:)` gives the plan and `Repairs`: how many rows got a new UID, and how
+  many dates, durations and percentages couldn't be read.
+
+### Fixed
+
+- Project XML from scripts and other tools reads as it is meant: `true` and `false` for
+  1 and 0, dates without a time or seconds, or with the day or month first where the file
+  shows which, durations like `P5D` and `3 days`, `50%`, link types in words, and UIDs that
+  are words, missing or start at 0. What could be read two ways isn't guessed.
+- Two tasks or resources with the same UID (XML, MPX or a damaged .mpp): the second gets a
+  new one. It was lost, and a plan without dates stopped the scheduler.
+- Damaged files that stopped the program: a working time after 24:00, a count that
+  overflowed on 32-bit platforms, and very large numbers in MPX.
+
 ## 0.14.6
 
 ### Added

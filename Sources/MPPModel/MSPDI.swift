@@ -415,9 +415,18 @@ public enum MSPDI {
 
     public enum Failure: Error { case notMSPDI }
 
-    public static func project(from data: Data) throws -> Project {
+    public static func project(from data: Data) throws -> Project { try reading(data).project }
+
+    /// The plan, and what the reader had to put right or couldn't read: Project's own
+    /// files need nothing, files from scripts and other tools sometimes do.
+    public static func reading(_ data: Data) throws -> (project: Project, repairs: Repairs) {
         let tree = try XMLTree.parse(data)
         guard tree.name == "Project" else { throw Failure.notMSPDI }
+        let repairs = tidy(tree)
+        return (try project(tree), repairs)
+    }
+
+    private static func project(_ tree: XMLTree) throws -> Project {
         func dateOf(_ s: String?) -> Date? { s.flatMap(parseDate) }
         let start = dateOf(tree["StartDate"]) ?? Date()
         var p = Project(title: tree["Name"] ?? tree["Title"] ?? "Project", start: start)
@@ -837,7 +846,9 @@ public enum MSPDI {
     }
     static func parseClock(_ s: String) -> Int? {
         let parts = s.split(separator: ":").compactMap { Int($0) }
-        return parts.count >= 2 ? parts[0] * 60 + parts[1] : nil
+        guard parts.count >= 2, (0...24).contains(parts[0]), (0...59).contains(parts[1]) else { return nil }
+        let minutes = parts[0] * 60 + parts[1]
+        return minutes <= 1_440 ? minutes : nil
     }
 
     /// `PT8H0M0S`, working (or elapsed) time.
@@ -1084,6 +1095,15 @@ final class XMLTree {
     }
 
     func child(_ name: String) -> XMLTree? { kids.first { $0.name == name } }
+    /// Sets a direct child's text, adding the child when there is none; nil removes it.
+    func set(_ name: String, _ value: String?) {
+        guard let value else { kids.removeAll { $0.name == name }; return }
+        if let there = child(name) { there.text = value } else {
+            let new = XMLTree(name: name)
+            new.text = value
+            kids.append(new)
+        }
+    }
     func children(_ name: String) -> [XMLTree] { kids.filter { $0.name == name } }
     /// The text of a direct child element: a leaf's exactly (a task name may
     /// end in a space), an element with children's trimmed of the layout.

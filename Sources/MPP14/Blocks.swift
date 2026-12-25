@@ -1106,7 +1106,7 @@ public enum MPP {
         // uid in the low word and a one-byte field id in the high byte, then
         // the Var2Data offset. The stream's own length says which.
         let remaining = data.count >= 24 ? data.count - 24 : 0
-        let entrySize = count > 0 && remaining == count * 8 ? 8 : 12
+        let entrySize = count > 0 && UInt64(remaining) == UInt64(count) * 8 ? 8 : 12
         var pos = 24
         for _ in 0..<count {
             guard data.count - pos >= entrySize else { break }
