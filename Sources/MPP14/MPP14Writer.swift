@@ -2255,7 +2255,7 @@ private final class Session {
                 pos += 4 + len
             }
             guard let count = r.u32(at: pos).map(Int.init), let size = r.u32(at: pos + 4).map(Int.init),
-                  count > 0, size % count == 0, pos + 8 + size <= old.count else { break parse }
+                  count > 0, size > 0, size % count == 0, pos + 8 + size <= old.count else { break parse }
             recordSize = size / count
             for i in 0..<count {
                 let at = pos + 8 + i * recordSize
@@ -2270,7 +2270,8 @@ private final class Session {
         // then names new to the file.
         var ordered: [(id: UInt32, name: String)] = []
         let names = BinaryReader(sections[0])
-        for i in 0..<Int(names.u32(at: 8) ?? 0) {
+        // The count is the file's: never more names than the section has room for.
+        for i in 0..<min(Int(names.u32(at: 8) ?? 0), max(0, (sections[0].count - 12) / 8)) {
             guard let id = names.u32(at: 12 + i * 8), let offset = names.u32(at: 16 + i * 8).map(Int.init),
                   4 + offset < sections[0].count else { continue }
             if modelled.contains(id) {
@@ -2314,6 +2315,7 @@ private final class Session {
         for (n, def) in project.outlineCodeDefinitions where (1...10).contains(n) && def.listGUID.count == 16 {
             let id = UInt32(MPP.FieldClass.task) << 16 | MPP.OutlineCode.definition[n - 1]
             if let i = records.firstIndex(where: { u32($0, 0) == id }) {
+                guard records[i].count >= 52 else { continue }   // a damaged file's short record
                 records[i].replaceSubrange(36..<52, with: def.listGUID)
                 continue
             }

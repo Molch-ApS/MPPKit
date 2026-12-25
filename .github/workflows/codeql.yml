@@ -17,7 +17,15 @@ concurrency:
 jobs:
   analyze:
     name: Analyze (${{ matrix.language }})
-    runs-on: ${{ matrix.os }}
+    # The Swift scan of a pull request runs on Blacksmith's Mac, as ci.yml's does: the merge
+    # rule waits for it, and GitHub often has no Mac free. It takes about 11 minutes, 220 of
+    # the 3,000 free ones a month, so main's and the weekly scan stay on GitHub's Mac, where
+    # nothing waits for them. So do pull requests from a fork and Dependabot's.
+    runs-on: >-
+      ${{ (matrix.language == 'swift' && github.event_name == 'pull_request'
+      && !github.event.pull_request.head.repo.fork && github.actor != 'dependabot[bot]')
+      && 'blacksmith-6vcpu-macos-26' || matrix.os }}
+    timeout-minutes: 40
     permissions:
       security-events: write
     strategy:

@@ -354,8 +354,8 @@ public enum MPX {
                 file.defaultFinishTime = finish
             }
             if let value = integer(field(7), file), value > 0, value <= 1_440 { file.minutesPerDay = value }
-            if let value = integer(field(8), file), value > 0 { file.minutesPerWeek = value }
-            if let value = integer(field(9), file), value > 0 { file.daysPerMonth = value }
+            if let value = integer(field(8), file), value > 0, value <= 10_080 { file.minutesPerWeek = value }
+            if let value = integer(field(9), file), value > 0, value <= 31 { file.daysPerMonth = value }
             if let unit = entryUnit(field(3)) { file.defaultWorkUnit = unit }
 
         case .dateTime:
@@ -859,7 +859,7 @@ public enum MPX {
 
     private static func percent(_ raw: String, _ file: ParsedFile) -> Int? {
         guard let value = number(raw, file) else { return nil }
-        return min(100, max(0, Int(value.rounded())))
+        return min(100, max(0, Int.clamped(value)))
     }
 
     /// Units as Project stores them: 1.0 is 100 %. MPX writes either a
@@ -1126,7 +1126,7 @@ public enum MPX {
         if year < 100 { year += year < 30 ? 2_000 : 1_900 }
         // A day/month pair the chosen order cannot hold is the other order.
         if !(1...12).contains(month), (1...12).contains(day) { swap(&month, &day) }
-        guard (1...12).contains(month), (1...31).contains(day),
+        guard (1...9_999).contains(year), (1...12).contains(month), (1...31).contains(day),
               day <= daysIn(month, year) else { return nil }
 
         var minutes = 0

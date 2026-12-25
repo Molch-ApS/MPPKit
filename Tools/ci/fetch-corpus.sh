@@ -213,9 +213,26 @@ files+=(
     project/default-duration-format/DefaultDurationFormat.xml
 )
 mkdir -p "$dir"
-for f in "${files[@]}"; do
-    out="$dir/$(basename "$f")"
-    [[ -s "$out" ]] && continue
-    curl -fsSL --retry 6 --retry-all-errors -o "$out" "https://raw.githubusercontent.com/joniles/mpxj/$commit/junit/data/$f"
-done
+missing=()
+for f in "${files[@]}"; do [[ -s "$dir/$(basename "$f")" ]] || missing+=("junit/data/$f"); done
+if (( ${#missing[@]} )); then
+    # Through git, and only these files: raw.githubusercontent.com turns some CI
+    # runners away (503), and git checks what it gets against the commit.
+    # The files are asked for by id in one go; a checkout alone asks for them one by one.
+    tmp=$(mktemp -d)
+    trap 'rm -rf "$tmp"' EXIT
+    git -C "$tmp" init -q
+    git -C "$tmp" remote add origin https://github.com/joniles/mpxj.git
+    git -C "$tmp" config remote.origin.promisor true
+    git -C "$tmp" config remote.origin.partialclonefilter blob:none
+    for try in 1 2 3 4; do
+        git -C "$tmp" fetch -q --depth 1 --filter=blob:none origin "$commit" \
+            && ids=$(git -C "$tmp" ls-tree "$commit" -- "${missing[@]}" | awk '{print $3}') \
+            && git -C "$tmp" fetch -q --depth 1 --filter=blob:none origin $ids \
+            && git -C "$tmp" checkout -q "$commit" -- "${missing[@]}" && break
+        (( try < 4 )) || { echo "fetch-corpus: GitHub didn't answer" >&2; exit 1; }
+        sleep $(( try * 5 ))
+    done
+    for f in "${missing[@]}"; do cp "$tmp/$f" "$dir/"; done
+fi
 echo "${#files[@]} Project-saved files in $dir"

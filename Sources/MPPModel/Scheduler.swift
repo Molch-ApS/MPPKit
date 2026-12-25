@@ -80,7 +80,8 @@ public enum Scheduler {
 
         let index = Dictionary(uniqueKeysWithValues: project.tasks.enumerated().map { ($1.uid, $0) })
         var children: [Int: [Int]] = [:]
-        for t in project.tasks where t.parentUID != 0 { children[t.parentUID, default: []].append(t.uid) }
+        // A parent that isn't in the plan is no parent: the task stands on its own.
+        for t in project.tasks where t.parentUID != 0 && index[t.parentUID] != nil { children[t.parentUID, default: []].append(t.uid) }
         var leafCache: [Int: [Int]] = [:]
         func leaves(under uid: Int) -> [Int] {
             guard let kids = children[uid] else { return [uid] }

@@ -469,13 +469,23 @@ public extension Project {
 private func spans(of intervals: [LoadInterval]) -> [ResourceLoadSpan] {
     let points = Set(intervals.flatMap { [$0.start, $0.finish] }).sorted()
     guard points.count > 1 else { return [] }
+    // Only the intervals under way at a point are added up there, in the order given:
+    // a resource with thousands of assignments has few at any one moment.
+    let byStart = intervals.indices.filter { intervals[$0].finish > intervals[$0].start }
+        .sorted { intervals[$0].start < intervals[$1].start }
+    var next = 0
+    var active: [Int] = []
     var out: [ResourceLoadSpan] = []
     for i in 0..<(points.count - 1) {
         let start = points[i], finish = points[i + 1]
-        guard finish > start else { continue }
-        let units = intervals.reduce(0.0) { sum, interval in
-            interval.start <= start && interval.finish >= finish ? sum + interval.units : sum
+        active.removeAll { intervals[$0].finish <= start }
+        let had = active.count
+        while next < byStart.count, intervals[byStart[next]].start <= start {
+            active.append(byStart[next])
+            next += 1
         }
+        if active.count > had { active.sort() }
+        let units = active.reduce(0.0) { $0 + intervals[$1].units }
         guard units > 0.001 else { continue }
         if let last = out.last, last.finish == start, abs(last.units - units) < 0.001 {
             out[out.count - 1].finish = finish

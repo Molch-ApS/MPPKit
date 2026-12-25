@@ -3,7 +3,7 @@
 Each release is also on [GitHub](https://github.com/Molch-ApS/MPPKit/releases),
 with every pull request in it. Releases before 0.6.0 are described only there.
 
-## Unreleased
+## 0.14.7
 
 ### Added
 
@@ -20,6 +20,11 @@ with every pull request in it. Releases before 0.6.0 are described only there.
   new one. It was lost, and a plan without dates stopped the scheduler.
 - Damaged files that stopped the program: a working time after 24:00, a count that
   overflowed on 32-bit platforms, and very large numbers in MPX.
+- Project XML with an amount over 21 million stopped the program where `Int` has 32 bits
+  (WebAssembly). So did, everywhere, a percentage, a year or a number of days in a month
+  in MPX that no plan has, and a task whose parent isn't in the plan.
+- Writing an .mpp whose custom field names were damaged could take forever.
+- `loadSpans(of:)` is fast for a resource with thousands of assignments.
 
 ## 0.14.6
 
