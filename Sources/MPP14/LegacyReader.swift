@@ -178,6 +178,7 @@ struct LegacyReader {
             if let gaps = splits[project.tasks[i].uid] { project.tasks[i].splits = gaps }
         }
         project.resources = resources
+        project.renumberRepeatedUIDs()
         let taskUIDs = Set(tasks.map(\.uid))
         project.assignments = assignments
         project.dropStrayAssignments()

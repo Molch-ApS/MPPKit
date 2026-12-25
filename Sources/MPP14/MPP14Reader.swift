@@ -308,6 +308,7 @@ public final class MPP14File {
             if let gaps = splits[project.tasks[i].uid] { project.tasks[i].splits = gaps }
         }
         project.resources = resources
+        project.renumberRepeatedUIDs()
         // Nor is an assignment to a task that is gone, or to a resource left out above
         // (one with no name, which Project allows): the writer refuses those (MPP Studio #1125).
         let taskUIDs = Set(tasks.map(\.uid))

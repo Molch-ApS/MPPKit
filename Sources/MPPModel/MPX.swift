@@ -508,7 +508,7 @@ public enum MPX {
         let name = values[.name] ?? ""
         guard !name.isEmpty else { return }
         let rawID = integer(values[.id] ?? "", file) ?? 0
-        let id = rawID > 0 ? rawID : (file.resources.map(\.id).max() ?? 0) + 1
+        let id = rawID > 0 ? rawID : (file.resources.map(\.id).max() ?? 0) &+ 1
         var resource = Resource(uid: id, name: name)
         resource.rowID = id
         resource.initials = values[.initials] ?? ""
@@ -658,6 +658,7 @@ public enum MPX {
         project.relations = relations.filter {
             seen.insert("\($0.predUID)>\($0.succUID) \($0.type) \($0.lagDays) \($0.lagUnits)").inserted
         }
+        project.renumberRepeatedUIDs()
         project.normalizeOutline()
         // A link whose tasks are gone (a deleted row) is not part of the plan;
         // Project ignores it too. Nor is a task's link to itself (MPP-Studio#1322).
@@ -797,7 +798,7 @@ public enum MPX {
     }
 
     private static func integer(_ raw: String, _ file: ParsedFile) -> Int? {
-        number(raw, file).map { Int($0.rounded()) }
+        number(raw, file).map { Int.clamped($0) }
     }
 
     /// A number in the plan's separators: "1.234,56" with a comma decimal
@@ -1081,8 +1082,9 @@ public enum MPX {
         }
         if afternoon, hour < 12 { hour += 12 }
         if morning, hour == 12 { hour = 0 }
+        guard (0...24).contains(hour), (0...59).contains(minute) else { return nil }
         let total = hour * 60 + minute
-        guard total >= 0, total <= 1_440 else { return nil }
+        guard total <= 1_440 else { return nil }
         return total
     }
 
