@@ -14,7 +14,7 @@ import Foundation
 @testable import MPPModel
 import MPPKit
 
-/// Display on Timeline (#1140): Project keeps it in the Gantt view's timeline
+/// Display on Timeline: Project keeps it in the Gantt view's timeline
 /// data, not in the task's record.
 final class TimelineTests: XCTestCase {
     private static let root = URL(fileURLWithPath: #filePath)

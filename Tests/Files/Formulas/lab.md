@@ -1,8 +1,8 @@
 # Formula lab: which scenario checks which test
 
 `lab.ps1` runs after `lib.ps1` (which starts Project as `$app`) and uses Microsoft
-Project for Microsoft 365 as the oracle for the custom-field formula language
-(roadmap #1146, phase 2). Every scenario builds its own plan from scratch:
+Project for Microsoft 365 as the oracle for the custom-field formula language.
+Every scenario builds its own plan from scratch:
 automatic tasks, 480 minutes to the day, project start Monday 4 Jan 2027, the
 Standard calendar. Each formula is put on a custom field with
 `Application.CustomFieldSetFormula`, and every value Project calculates is

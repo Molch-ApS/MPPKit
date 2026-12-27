@@ -382,10 +382,10 @@ public struct ProjectTask: Identifiable, Equatable, Sendable {
     public var active: Bool = true
     /// "Scheduling ignores resource calendars": the task is worked on its own
     /// calendar (or the project's) even when its resources have calendars of
-    /// their own (#685).
+    /// their own.
     public var ignoreResourceCalendars: Bool = false
     /// Display on Timeline: whether the plan's timeline shows this task. Project
-    /// keeps it with the Gantt view, not in the task's record (#1140).
+    /// keeps it with the Gantt view, not in the task's record.
     public var displayOnTimeline: Bool = false
     /// Resource levelling delay, in minutes; 0 by default. `levelingDelayUnits`
     /// says whether the minutes count wall-clock time ("ed", elapsed days) or
@@ -736,7 +736,7 @@ public struct Assignment: Equatable, Sendable {
     }
 }
 
-/// One view in Project's View bar (#1140): what it shows and the table it
+/// One view in Project's View bar: what it shows and the table it
 /// puts beside it.
 public struct ProjectView: Equatable, Sendable {
     /// The kind of view, as Project names it. A saved view of a kind (Detail
@@ -838,7 +838,7 @@ public struct ProjectView: Equatable, Sendable {
     }
 }
 
-/// One table Project can show (#1140): a named list of columns over the task
+/// One table Project can show: a named list of columns over the task
 /// or resource rows.
 public struct ProjectTable: Equatable, Sendable {
     public enum Kind: String, Equatable, Sendable {
@@ -979,10 +979,10 @@ public struct Project: Sendable, Equatable {
     /// ("id", "name", "text3"). Nil when the file does not say — a new
     /// document, or one last saved by Project — and the app picks its default.
     public var viewColumns: [String]?
-    /// The views the plan offers, in View bar order (#1140). Empty when the
+    /// The views the plan offers, in View bar order. Empty when the
     /// file has none.
     public var views: [ProjectView] = []
-    /// The tables the views show, by the file's order (#1140). Empty when the
+    /// The tables the views show, by the file's order. Empty when the
     /// file has none.
     public var tables: [ProjectTable] = []
     /// Names, locks and saved dates of the baselines, by slot. Slots 0...10

@@ -691,12 +691,12 @@ public enum MSPDI {
             asg.levelingDelay = Double(a["LevelingDelay"].flatMap(Int.init) ?? 0) * levelingDelayMinutes(delayFormat, p)
             p.assignments.append(asg)
         }
-        // A link to a task the file doesn't have, or from a task to itself (MPP-Studio#1322:
-        // a file from another tool didn't open at all), is no link Project holds.
+        // A link to a task the file doesn't have, or from a task to itself (a file
+        // from another tool didn't open at all), is no link Project holds.
         p.relations.removeAll { $0.predUID == $0.succUID || !taskUIDs.contains($0.predUID) || !taskUIDs.contains($0.succUID) }
         p.inferSplitGaps()
-        // Microsoft Project takes dates to 31 December 2149, and an .mpp holds none later
-        // (MPP-Studio#1079): a calendar's exceptions end there, anything else is refused.
+        // Microsoft Project takes dates to 31 December 2149, and an .mpp holds none later:
+        // a calendar's exceptions end there, anything else is refused.
         p.trimCalendarsToLastDate()
         if let past = p.datePastLimit() { throw past }
         return p
@@ -773,7 +773,7 @@ public enum MSPDI {
     /// in en_US_POSIX and GMT wrote it.
     static func date(_ d: Date) -> String {
         // Seconds stay a Double, held to years 1 to 9999: past 2038 they don't fit
-        // a 32-bit Int, and the web core's Int is 32 bits (MPP-Studio#1076).
+        // a 32-bit Int, and the web core's Int is 32 bits.
         let raw = d.timeIntervalSince1970
         let t = raw.isFinite ? min(max(raw, -62_135_596_800), 253_402_300_799).rounded(.down) : 0
         let days = Int((t / 86_400).rounded(.down))
@@ -795,7 +795,7 @@ public enum MSPDI {
         guard let y = num(0..<4), let m = num(5..<7), let d = num(8..<10),
               let h = num(11..<13), let mi = num(14..<16), let se = num(17..<19),
               (1...12).contains(m), d >= 1, d <= daysIn(m, y), h < 24, mi < 60, se < 60 else { return nil }
-        // A Double: seconds since 1970 pass 2³¹ in 2038, and Int is 32 bits in the web core (MPP-Studio#1076).
+        // A Double: seconds since 1970 pass 2³¹ in 2038, and Int is 32 bits in the web core.
         let seconds = Double(days(y, m, d)) * 86_400 + Double(h * 3600 + mi * 60 + se)
         return Date(timeIntervalSince1970: seconds)
     }

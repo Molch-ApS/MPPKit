@@ -1,4 +1,4 @@
-# Lab: constraints as Project schedules them (#685, roadmap #1146)
+# Lab: constraints as Project schedules them
 
 `lab.ps1` makes Microsoft Project (Project for Microsoft 365 in the Windows
 lab, driven through its COM automation) the oracle for constraints on tasks and

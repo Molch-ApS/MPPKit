@@ -14,7 +14,7 @@ import FoundationEssentials
 import Foundation
 #endif
 
-/// Earned value as Microsoft Project calculates it (#1146).
+/// Earned value as Microsoft Project calculates it.
 ///
 /// BCWS (Planned Value) is the baseline cost spread over the baseline's dates
 /// by working time up to the status date. Project spreads it by the timing of

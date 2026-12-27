@@ -13,8 +13,8 @@ import XCTest
 import Foundation
 import MPPKit
 
-/// Recurring tasks against the plans Microsoft Project saved for issue #28
-/// (roadmap #1146). `lab.ps1` builds one pattern per scenario in Project and
+/// Recurring tasks against the plans Microsoft Project saved for issue #28.
+/// `lab.ps1` builds one pattern per scenario in Project and
 /// prints every task's dates, duration, recurring and summary flags, constraint
 /// and priority; the plans, the script and `project-results.txt` sit next to
 /// each other in `Tests/Files/Recurring`. Each printed row is compared with the

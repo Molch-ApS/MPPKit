@@ -13,7 +13,7 @@ import Foundation
 @testable import MPPModel
 import MPP14
 
-/// Shared resource pools (roadmap #1146 phase 3): matching a sharer's
+/// Shared resource pools: matching a sharer's
 /// resources to the pool's, remapping assignments, and adding the load of all
 /// sharers together.
 final class SharingTests: XCTestCase {

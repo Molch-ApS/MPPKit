@@ -14,7 +14,7 @@ import FoundationEssentials
 import Foundation
 #endif
 
-/// Shared resource pools (roadmap #1146 phase 3).
+/// Shared resource pools.
 ///
 /// A sharer plan keeps the pool's path and reads its resources from the pool;
 /// its assignments name those pool resources. Project matches a sharer's local

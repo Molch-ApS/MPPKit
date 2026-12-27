@@ -1,4 +1,4 @@
-# Lab recipes for roadmap #1146: Microsoft Project (Project for Microsoft 365 in
+# Lab recipes: Microsoft Project (Project for Microsoft 365 in
 # the Windows lab, driven through its COM automation) as the oracle for MPPKit's
 # costs. Runs after lib.ps1, which starts Project as $app; set $Only first to
 # pick scenarios, for example:

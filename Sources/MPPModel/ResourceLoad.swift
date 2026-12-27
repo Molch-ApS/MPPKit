@@ -125,7 +125,7 @@ public extension Project {
     /// task has one) until its work is done, so a day off inside a task holds
     /// no work and a half-day task finishes at noon. A task whose "Scheduling
     /// ignores resource calendars" is set works on its own calendar instead,
-    /// so a resource can show work on one of its days off (#685).
+    /// so a resource can show work on one of its days off.
     func dailyLoad(of resource: Resource) -> [ResourceLoadDay] {
         timeline(of: resource).days
     }

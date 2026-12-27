@@ -21,7 +21,7 @@ import MPPModel
 /// (`   114/Props`), a `u16` unless said; Show project summary task is in the
 /// view Props (`   214/Props`). Proven on files Project saved with one option
 /// changed at a time, and on files written with a changed item that Project
-/// then read back as its own (#1140).
+/// then read back as its own.
 enum OptionItems {
     /// 1 from the project start, 0 from its finish.
     static let schedulesFromStart: UInt32 = 0x0240_0004

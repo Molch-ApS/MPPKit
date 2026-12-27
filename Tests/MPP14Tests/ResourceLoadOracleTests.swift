@@ -11,8 +11,8 @@
 import XCTest
 import MPPKit
 
-/// The resource-load figures against Microsoft Project's own answers for issue
-/// #685, from the plans Project for Microsoft 365 saved in the Windows lab.
+/// The resource-load figures against Microsoft Project's own answers,
+/// from the plans Project for Microsoft 365 saved in the Windows lab.
 ///
 /// Each `.mpp` in `Tests/Files/ResourceLoad/` is the plan the matching
 /// scenario in `lab.ps1` built; `project-results.txt` is what Project printed

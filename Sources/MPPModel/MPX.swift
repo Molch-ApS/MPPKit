@@ -661,7 +661,7 @@ public enum MPX {
         project.renumberRepeatedUIDs()
         project.normalizeOutline()
         // A link whose tasks are gone (a deleted row) is not part of the plan;
-        // Project ignores it too. Nor is a task's link to itself (MPP-Studio#1322).
+        // Project ignores it too. Nor is a task's link to itself.
         let taskUIDs = Set(project.tasks.map(\.uid))
         project.relations.removeAll { $0.predUID == $0.succUID || !taskUIDs.contains($0.predUID) || !taskUIDs.contains($0.succUID) }
 

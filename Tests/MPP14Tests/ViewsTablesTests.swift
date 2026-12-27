@@ -13,7 +13,7 @@ import Foundation
 @testable import MPP14
 @testable import MPPModel
 
-/// Views and tables (#1140): the View bar's entries and the tables they show.
+/// Views and tables: the View bar's entries and the tables they show.
 final class ViewsTablesTests: XCTestCase {
     private static let root = URL(fileURLWithPath: #filePath)
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()

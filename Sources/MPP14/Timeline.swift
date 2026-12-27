@@ -17,7 +17,7 @@ import MPPCFB
 import MPPModel
 
 /// Display on Timeline, which Project keeps with its views rather than with a
-/// task (#1140).
+/// task.
 ///
 /// The Gantt view's own timeline data is one UTF-16 XML value:
 /// `   214/CV_iew` Var2Data, field 47 (`0x2F`), in the same view as the Gantt

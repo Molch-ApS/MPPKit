@@ -13,7 +13,7 @@ import Foundation
 import MPPKit
 import MPPModel
 
-/// Constraints as Project schedules them (#685): a Start or Finish No Later
+/// Constraints as Project schedules them: a Start or Finish No Later
 /// Than and Must Start/Finish On against a link, and Start No Earlier Than and
 /// Finish No Later Than on a summary. Each scenario reads the plan Project
 /// saved, reschedules it with MPPKit, and compares every task's dates, late

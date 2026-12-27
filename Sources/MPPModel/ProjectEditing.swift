@@ -280,7 +280,7 @@ extension Project {
         assignments.append(contentsOf: keep)
         // A fixed-work or effort-driven task keeps its work: the new units
         // change its duration. Otherwise the duration stays and the work
-        // follows (#685).
+        // follows.
         if let i = tasks.firstIndex(where: { $0.uid == uid }) {
             if tasks[i].taskType == TaskType.fixedWork.rawValue || tasks[i].effortDriven {
                 setWork(workHours(of: uid), of: uid)
@@ -590,7 +590,7 @@ extension Project {
     /// Project's Start and Finish Variance of any task against the baseline in
     /// `slot`, in working days on the project calendar, which is built once for
     /// a whole pass. For a table of tasks: asking by uid searches the plan and
-    /// builds the calendar again for every row (#1503).
+    /// builds the calendar again for every row.
     public func variances(slot: Int = 0) -> (ProjectTask) -> (start: Double?, finish: Double?) {
         let time = WorkingTime(calendar: calendar)
         let perDay = Double(max(1, minutesPerDay))
@@ -758,7 +758,7 @@ public extension Project {
     /// Drops assignments to a task or resource the plan doesn't have. The .mpp reader
     /// leaves out a resource with no name (which Project allows) and a task that is
     /// gone, and the writer refuses an assignment to either ("assignment references
-    /// unknown resource"): MPP Studio #1125, where such a plan opened and then couldn't
+    /// unknown resource"). Such a plan used to open and then couldn't
     /// be saved. MSPDI drops them the same way.
     mutating func dropStrayAssignments() {
         let tasks = Set(self.tasks.map(\.uid)), resources = Set(self.resources.map(\.uid))

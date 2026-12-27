@@ -13,7 +13,7 @@ import MPPModel
 import MPPKit
 
 /// The scheduler and the editing commands against Microsoft Project's own
-/// answers for issue #685, computed by Project for Microsoft 365. Each test
+/// answers, computed by Project for Microsoft 365. Each test
 /// builds the plan in code, on the Standard calendar (08:00–12:00, 13:00–17:00,
 /// Monday to Friday) starting Monday 4 Jan 2027, and checks Project's dates and
 /// slack exactly.

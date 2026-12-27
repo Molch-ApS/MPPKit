@@ -14,7 +14,7 @@ import Foundation
 import MPPKit
 
 /// Recurring calendar exceptions and named work weeks, checked against the
-/// plans Microsoft Project saved (#1140).
+/// plans Microsoft Project saved.
 final class CalendarRecurrenceTests: XCTestCase {
     private static let root = URL(fileURLWithPath: #filePath)
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()

@@ -1,4 +1,4 @@
-# Earned value lab (#1146)
+# Earned value lab
 
 `lab.ps1` builds each plan in Project for Microsoft 365 and saves it under
 `C:\lab\out\ev\`. Every scenario uses automatic tasks, 480 minutes a day,

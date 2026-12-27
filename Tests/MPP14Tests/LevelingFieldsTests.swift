@@ -14,7 +14,7 @@ import MPPCFB
 import MPPModel
 
 /// Resource levelling fields on tasks, assignments, resources and the plan,
-/// round-tripped through the committed blank template (#1140).
+/// round-tripped through the committed blank template.
 final class LevelingFieldsTests: XCTestCase {
     private static let root = URL(fileURLWithPath: #filePath)
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
@@ -154,7 +154,7 @@ final class LevelingFieldsTests: XCTestCase {
     }
 
     /// `Leveling.mpp`: a plan Microsoft Project for Microsoft 365 levelled and
-    /// saved (#1140). Design (3 days) and Build (5 days) both use Ana; Level Now
+    /// saved. Design (3 days) and Build (5 days) both use Ana; Level Now
     /// delayed Design by 4 elapsed days. Then: level from 4 to 29 January, Ana
     /// proposed, Bo (can't level) on Test with a 2-day assignment delay, and
     /// Test's split and individually off, priority 700.

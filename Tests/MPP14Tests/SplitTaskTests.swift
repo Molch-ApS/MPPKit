@@ -71,7 +71,7 @@ final class SplitTaskTests: XCTestCase {
     }
 
     /// A task at 40 % whose predecessor got longer: the done part stays, the
-    /// rest resumes after the predecessor (#558). A new file keeps the gap:
+    /// rest resumes after the predecessor. A new file keeps the gap:
     /// the planned work starts where the done part stops, with the gap at its
     /// head, and the task's Stop and Resume are either side of it.
     func testInProgressSplitReachesANewFile() throws {

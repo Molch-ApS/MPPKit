@@ -81,7 +81,7 @@ final class MSPDITests: XCTestCase {
         XCTAssertEqual(MSPDI.textNumber(188_744_016), 30)
     }
 
-    // MARK: Project options and levelling fields (#1140)
+    // MARK: Project options and levelling fields
 
     /// Every option away from its default, and every new field set on a task,
     /// a resource and an assignment, in one plan written and read back.
@@ -277,7 +277,7 @@ final class MSPDITests: XCTestCase {
     }
 
     /// Either side of 2³¹ seconds and on to the last year XML holds: the web core's Int is
-    /// 32 bits, and a plan finishing after 2038 crashed it (MPP-Studio#1076).
+    /// 32 bits, and a plan finishing after 2038 crashed it.
     func testDatesPast2038() {
         for s in ["2038-01-19T03:14:07", "2038-01-19T03:14:08", "2106-02-07T06:28:16", "9999-12-31T23:59:59", "0001-01-01T00:00:00"] {
             XCTAssertEqual(MSPDI.parseDate(s).map(MSPDI.date), s, s)
@@ -290,7 +290,7 @@ final class MSPDITests: XCTestCase {
     /// Microsoft Project takes dates to 31 December 2149, and an .mpp holds none later:
     /// 2149 opens and saves with its tasks; later is refused in words where it comes in
     /// and by the writer, never saved as a file without its tasks; a calendar's
-    /// exceptions past it end there (MPP-Studio#1079).
+    /// exceptions past it end there.
     func testDatesPast2149() throws {
         func xml(projectFinish: String? = nil, finish: String, deadline: String? = nil, exceptionTo: String = "2026-12-25T23:59:00") -> Data {
             Data("""
@@ -348,7 +348,7 @@ final class MSPDITests: XCTestCase {
         }
     }
 
-    /// #1322: a file from another tool linked task 47 to itself, and the plan didn't open
+    /// A file from another tool linked task 47 to itself, and the plan didn't open
     /// at all ("task 47 cannot depend on itself"). That link and one to a task the file
     /// doesn't have are left out; the rest opens and can be saved as .mpp.
     func testStrayLinksAreLeftOut() throws {

@@ -14,7 +14,7 @@ import Foundation
 import MPPModel
 
 /// Subprojects and external tasks, read from a file Project saved, written
-/// again, and expanded into one plan (roadmap #1146 phase 3).
+/// again, and expanded into one plan.
 final class SubprojectTests: XCTestCase {
     private static let root = URL(fileURLWithPath: #filePath)
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()

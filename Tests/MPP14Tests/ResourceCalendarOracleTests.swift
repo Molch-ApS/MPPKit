@@ -11,8 +11,8 @@
 import XCTest
 import MPPKit
 
-/// Resource calendars against Microsoft Project's own answers for issue #685
-/// (roadmap #1146), from the plans Project for Microsoft 365 saved in the
+/// Resource calendars against Microsoft Project's own answers,
+/// from the plans Project for Microsoft 365 saved in the
 /// Windows lab.
 ///
 /// Each test reads a plan in `Tests/Files/ResourceCalendars/` as Project wrote

@@ -310,7 +310,7 @@ public final class MPP14File {
         project.resources = resources
         project.renumberRepeatedUIDs()
         // Nor is an assignment to a task that is gone, or to a resource left out above
-        // (one with no name, which Project allows): the writer refuses those (MPP Studio #1125).
+        // (one with no name, which Project allows): the writer refuses those.
         let taskUIDs = Set(tasks.map(\.uid))
         project.assignments = assignments
         project.dropStrayAssignments()
@@ -678,7 +678,7 @@ public final class MPP14File {
             task.manual = k.manuallyScheduled(i)
             // A manual task's Start/Finish fields hold what the scheduler would
             // have computed; the dates Project shows are the manual pair. A
-            // manual summary too: its own dates, not its children's span (#685).
+            // manual summary too: its own dates, not its children's span.
             if task.manual,
                let ms = k.timestamp(i, MPP.TaskField.manualStart),
                let mf = k.timestamp(i, MPP.TaskField.manualFinish) {

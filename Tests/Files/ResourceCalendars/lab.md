@@ -1,4 +1,4 @@
-# Lab: resource calendars in every calculation (#685, roadmap #1146)
+# Lab: resource calendars in every calculation
 
 `lab.ps1` makes Microsoft Project (Project for Microsoft 365 in the Windows
 lab, driven through its COM automation) the oracle for resource calendars: a

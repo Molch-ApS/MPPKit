@@ -43,7 +43,7 @@ final class ResourceCalendarTests: XCTestCase {
     /// A leave in a new file built from the blank template round-trips, and
     /// the calendar's blob is flagged where Microsoft 365 reads it: byte 8
     /// bit 0x40, not the byte 9 bit Project 2010/2013 files use. Project
-    /// otherwise ignores the leave (#1256).
+    /// otherwise ignores the leave.
     func testLeaveInANewFileIsFlaggedAsProjectReadsIt() throws {
         let template = [UInt8](try Data(contentsOf: Self.root.appendingPathComponent("Samples/Blank-Template.mpp")))
         var p = Project(title: "Leave", start: MPPTime.date(2027, 1, 4, 8))

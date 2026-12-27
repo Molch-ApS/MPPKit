@@ -1,4 +1,4 @@
-# Lab recipes for issue #28 (roadmap #1146 phase 1): Microsoft Project (Project
+# Lab recipes for issue #28: Microsoft Project (Project
 # for Microsoft 365 in the Windows lab, driven through its COM automation) as the
 # oracle for resource levelling, which MPPKit will build next. Runs after lib.ps1,
 # which starts Project as $app; set $Only first to pick scenarios:

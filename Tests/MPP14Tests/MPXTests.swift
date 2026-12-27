@@ -374,7 +374,7 @@ final class MPXTests: XCTestCase {
         }
     }
 
-    /// MPP-Studio#1322: a task's link to itself is left out, like a link to a task that's gone.
+    /// A task's link to itself is left out, like a link to a task that's gone.
     func testLinkToItselfIsLeftOut() throws {
         let p = try project("""
         MPX,MPPKit MPX test,1.0,1252

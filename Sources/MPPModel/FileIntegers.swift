@@ -14,7 +14,7 @@
 // traps for a value past 2³¹, an Int32.max read as Int overflows at the next
 // + 1, and Project writes such values: 0xFFFFFFFF for "no record", and a
 // damaged file has any. The trap stopped the whole core on files that open in
-// the Apple apps (MPP Studio #978). These overloads are chosen over the
+// the Apple apps. These overloads are chosen over the
 // standard library's generic init for every Int(…) of these types in this
 // module, so no call site can forget: a value up to `tooLarge` is exact, as
 // before; a larger one reads as `tooLarge`, which every bounds check refuses.

@@ -13,8 +13,8 @@ import XCTest
 import MPPCFB
 import MPPModel
 
-/// Custom field formulas against the plans Microsoft Project saved for issue
-/// #1146 phase 2. Each scenario reads the plan Project saved, checks every
+/// Custom field formulas against the plans Microsoft Project saved.
+/// Each scenario reads the plan Project saved, checks every
 /// value the transcript printed against the value the plan carries, and then
 /// recomputes the formula with MPPKit.
 ///
