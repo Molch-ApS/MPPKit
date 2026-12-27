@@ -1,4 +1,4 @@
-# Costs lab (#1146)
+# Costs lab
 
 `lab.ps1` builds each plan from scratch in Project for Microsoft 365 (automatic
 tasks, 480 minutes to the day, project start Monday 4 January 2027, Standard
@@ -35,7 +35,7 @@ against what Project wrote in the file and printed here.
   for a plan built in code, where no work has been laid out.
 - **A cost resource's kind is in Fixed2Meta byte 8 bit 0x10**, not the fixed
   rate-format field: Project saves it with that bit set, no rates, and keeps
-  its assignment cost. (Before #1140 MPPKit read it as work.)
+  its assignment cost. (Earlier versions of MPPKit read it as work.)
 
 ## Fixes to lab.ps1 after this run
 

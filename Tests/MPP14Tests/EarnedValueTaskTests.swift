@@ -14,8 +14,7 @@ import MPPCFB
 import MPPModel
 
 /// A task's two earned value inputs — its earned value method and its
-/// Physical % Complete — round-tripped through the committed blank template
-/// (#1128).
+/// Physical % Complete — round-tripped through the committed blank template.
 final class EarnedValueTaskTests: XCTestCase {
     private static let root = URL(fileURLWithPath: #filePath)
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()

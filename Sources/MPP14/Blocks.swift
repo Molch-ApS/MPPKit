@@ -229,7 +229,7 @@ public enum MPP {
         /// "Leveling Can Split": on by default; the bit is cleared to turn it off.
         /// Active (a meta bit, set when the task is active): the bit Project
         /// reads. `activeCopy` is a second bit it writes with it and doesn't
-        /// read (#685).
+        /// read.
         public static let active: UInt32 = 1332
         public static let activeCopy: UInt32 = 19
         /// "Scheduling ignores resource calendars": a meta bit, off by default.

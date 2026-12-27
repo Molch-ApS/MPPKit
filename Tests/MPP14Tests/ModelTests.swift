@@ -146,7 +146,7 @@ final class ModelTests: XCTestCase {
     }
 
     /// A damaged shift length (0xFFFFFFFF) ends at midnight: summed over the days,
-    /// a 7,000-hour shift overflowed Int where it's 32 bits (MPP Studio #978).
+    /// a 7,000-hour shift overflowed Int where it's 32 bits.
     func testCalendarDataDamagedShiftEndsAtMidnight() {
         var blob = CalendarData.build(week: [2: [480...1_020]], exceptions: [])
         // Monday's day block (weekday 2), its first shift's length (tenths of a minute).

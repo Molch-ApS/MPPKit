@@ -15,7 +15,7 @@ import MPPModel
 
 /// Project's options for a plan, against `Project-Options.mpp`: a plan Microsoft
 /// Project for Microsoft 365 saved with every option below changed from its
-/// default (#1140).
+/// default.
 final class ProjectOptionsTests: XCTestCase {
     private static let root = URL(fileURLWithPath: #filePath)
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()

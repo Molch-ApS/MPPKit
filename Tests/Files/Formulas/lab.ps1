@@ -1,4 +1,4 @@
-# Lab recipes for issue #1146 phase 2: Microsoft Project (Project for Microsoft 365
+# Lab recipes: Microsoft Project (Project for Microsoft 365
 # in the Windows lab, driven through its COM automation) as the oracle for
 # MPPKit's custom field formulas. Runs after lib.ps1, which starts Project as
 # $app; set $Only first to pick scenarios, for example:

@@ -13,7 +13,7 @@ import XCTest
 import MPPModel
 import MPPCFB
 
-/// Task Mode in Project 2010 files (#1140): field 1280 is the task's manual
+/// Task Mode in Project 2010 files: field 1280 is the task's manual
 /// flag in files whose field map has no field 1408. Its bit is at the field's
 /// place among the second block's entries, so Project's per-file field-map
 /// order decides it, not the Fixed2Meta item size.

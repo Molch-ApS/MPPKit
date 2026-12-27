@@ -96,7 +96,7 @@ public final class MPP14Writer {
     /// The complete `.mpp` file for `project`.
     /// Throws `DatePastLimit` for a plan with a date after 31 December 2149, the last
     /// Project takes: the file's day numbers end in 2163 (a later plan saved without
-    /// its tasks) and its minutes pass 32 bits about 2392 (MPP-Studio#1079). Calendar
+    /// its tasks) and its minutes pass 32 bits about 2392. Calendar
     /// exceptions past it are ended there.
     public func build(_ project: Project) throws -> [UInt8] {
         if let past = project.datePastLimit() { throw past }
@@ -719,7 +719,7 @@ private final class Session {
             e.bit(F.effortDriven, task?.effortDriven ?? false)
 
             // Resource levelling: the delay in tenths of a minute, its unit
-            // word, the "has a delay" bit, and the two levelling options (#1140).
+            // word, the "has a delay" bit, and the two levelling options.
             let delayMinutes = task?.levelingDelay ?? 0
             let delayTenths = Int.clamped(delayMinutes * 10)
             e.u32(F.levelingDelay, UInt32(clamping: delayTenths))
@@ -799,7 +799,7 @@ private final class Session {
                 (mark387, mark1255) = (start, start)
             }
             // A levelled task keeps in 387 the start it would have had without
-            // the delay — the date its links give it (#1140).
+            // the delay — the date its links give it.
             if delayTenths != 0, !isSummary, let task {
                 mark387 = task.levelingDelayUnits.hasPrefix("e")
                     ? start.addingTimeInterval(-delayMinutes * 60)
@@ -1725,7 +1725,7 @@ private final class Session {
             e.f64(A.remainingCost, (spec.cost - spec.actualCost) * 100)
             e.u16(A.costRateTable, UInt16(spec.table))
             // Resource levelling delay, in tenths of a minute: the value, its
-            // unit word (always days), and the flag-word bit and boolean (#1140).
+            // unit word (always days), and the flag-word bit and boolean.
             let delayTenths = Int.clamped(spec.levelingDelay * 10)
             e.u32(A.levelingDelay, UInt32(clamping: delayTenths))
             if delayTenths != 0 { e.u16(A.levelingDelayUnits, 7) }
@@ -1992,7 +1992,7 @@ private final class Session {
                 }
                 if let oldRows = p.values[W.View.edlRows], let layout = p.values[W.View.edlLayout],
                    let oldN = BinaryReader(layout).u32(at: 0).map(Int.init), oldN < layout.count {
-                    // oldN past the layout is damage: `(oldN + 1) * 4` overflowed a 32-bit Int (#978).
+                    // oldN past the layout is damage: `(oldN + 1) * 4` overflowed a 32-bit Int.
                     let rowHeight = BinaryReader(layout).u16(at: 4 + (oldN + 1) * 4).map(Int.init).flatMap { $0 == 0 ? nil : $0 } ?? 42
                     p.values[W.View.edlRows] = rows + Array(oldRows.dropFirst(min(oldN * 4, oldRows.count)))
                     var newLayout = le(UInt32(uids.count))
@@ -2031,7 +2031,7 @@ private final class Session {
 
     /// Display on Timeline: update the view's own `<tskSet>` so the tasks on
     /// the plan's timeline are the ones the model says, keeping the bar format
-    /// of a task already there (#1140). A template without timeline data is
+    /// of a task already there. A template without timeline data is
     /// left as it is: the file has no timeline view to show them on.
     func writeTimeline(_ project: Project) {
         let base = "\(W.View.storage)/CV_iew"

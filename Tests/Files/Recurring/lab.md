@@ -1,4 +1,4 @@
-# Lab: recurring-task oracle (#28, roadmap #1146)
+# Lab: recurring-task oracle (#28)
 
 `lab.ps1` makes Microsoft Project (Project for Microsoft 365 in the Windows
 lab, driven through its COM automation) the oracle for recurring tasks, which

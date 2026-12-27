@@ -1,4 +1,4 @@
-# Lab recipes for #685 (roadmap #1146): Microsoft Project (Project for Microsoft
+# Lab recipes: Microsoft Project (Project for Microsoft
 # 365 in the Windows lab, driven through its COM automation) as the oracle for
 # constraints as Project schedules them. Runs after lib.ps1, which starts
 # Project as $app; set $Only first to pick scenarios:

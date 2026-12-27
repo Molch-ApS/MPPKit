@@ -86,7 +86,7 @@ public enum CalendarData {
                       let length = r.u32(at: base + 20 + 4 * i) else { break }
                 // A day's shift ends by midnight (24:00 = 1440): a longer one is
                 // damage, and summed over the days it overflowed Int where it's
-                // 32 bits (MPP Studio #978).
+                // 32 bits.
                 let lo = Int(start) / 10
                 out.append(lo...max(lo, min(lo + Int(length) / 10, 24 * 60)))
             }

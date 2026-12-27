@@ -13,8 +13,8 @@ import XCTest
 import MPPCFB
 import MPPModel
 
-/// Resource levelling against the plans Microsoft Project saved for issue #28
-/// (roadmap #1146 phase 1). Each scenario reads the plan Project saved before
+/// Resource levelling against the plans Microsoft Project saved for issue #28.
+/// Each scenario reads the plan Project saved before
 /// levelling (`-a`), levels it with the options `lab-levelling.ps1` set, and
 /// compares every task's dates and levelling delay and every resource's
 /// overallocated flag with the `-b` plan and with `project-results.txt`.

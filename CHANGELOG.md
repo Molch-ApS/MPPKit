@@ -59,8 +59,7 @@ with every pull request in it. Releases before 0.6.0 are described only there.
 
 - `Project.variances(slot:)`: Start and Finish Variance for every task of a table
   in one pass. Asking by uid searches the plan and builds the calendar for each
-  task, so a table of 4,000 tasks took over four times as long to draw
-  (MPP-Studio #1503).
+  task, so a table of 4,000 tasks took over four times as long to draw.
 
 ### Changed
 
@@ -73,7 +72,7 @@ with every pull request in it. Releases before 0.6.0 are described only there.
 - Project XML and MPX: a task's link to itself is left out as the file is read,
   like a link to a task the file doesn't have. A file from another tool with
   such a link didn't open at all ("task 47 cannot depend on itself"; in MPX,
-  "dependency cycle"), MPP-Studio #1322. A cycle through several tasks is still
+  "dependency cycle"). A cycle through several tasks is still
   refused (#65).
 
 ## 0.14.2
@@ -89,7 +88,7 @@ with every pull request in it. Releases before 0.6.0 are described only there.
 
 - Resource calendars in new files: a file built from a Microsoft 365 template
   flags a resource calendar's definition in byte 8 (0x40), where Project 365
-  reads it, so a resource's leave counts (MPP-Studio #1256). Files from older
+  reads it, so a resource's leave counts. Files from older
   templates keep byte 9 (0x01). Checked in Project 365: the task finishes on
   the right day and the exception stays after a save.
 
@@ -97,7 +96,7 @@ with every pull request in it. Releases before 0.6.0 are described only there.
 
 ### Added
 
-- Password-protected plans open with their password (#1128):
+- Password-protected plans open with their password:
   `Project.open(data:password:)` (and `MPP14File(data:password:)`,
   `path:password:`, `bytes:password:`) unlocks a read password before reading.
   A missing password throws `MPPError.passwordProtected`, a wrong one
@@ -107,7 +106,7 @@ with every pull request in it. Releases before 0.6.0 are described only there.
   streams; a write-only MPP9 file opens read-only because its verifier code is
   not settled. Checked against `password-protected-mpp9.mpp` and a Project
   2019 file saved with the protection password `pass`.
-- Views and tables (#1140): `Project.views` keeps each view's name, kind and
+- Views and tables: `Project.views` keeps each view's name, kind and
   screen type and the table it shows, and `Project.tables` each table's name,
   whether it is a task or resource table, and its columns in order with the
   field they show (Project's native field id), width, stored heading and
@@ -117,7 +116,7 @@ with every pull request in it. Releases before 0.6.0 are described only there.
 
 ### Fixed
 
-- Task Type, Effort-driven, Work, Duration and assignment Units (#702): a
+- Task Type, Effort-driven, Work, Duration and assignment Units: a
   plan recalculated with no edit keeps every value Project saved to the
   minute, for all three task types and for units at 25 %, 50 %, 63 %, 100 %,
   125 % and 150 %. MSPDI's task `Work` is now read rather than left at zero,
@@ -128,13 +127,13 @@ with every pull request in it. Releases before 0.6.0 are described only there.
   `mpp14baseline` files and their MSPDI twins where Project saved one, and
   the fixed-units, effort-driven and fixed-duration plans in
   `Tests/Files/ResourceCalendars`.
-- Task Mode in Project 2010 files (#1140): a file whose field map has no
+- Task Mode in Project 2010 files: a file whose field map has no
   1408 saves the task's manual flag in the Task Mode field 1280. Its bit is
   read and written at that field's own place among the second block's
   entries, taken from the file's field map rather than assumed from the
   `Fixed2Meta` item size, so a reordered field map no longer opens manual
   tasks as automatic.
-- Calendar recurrence ends (#1140): an exception's choice between "End
+- Calendar recurrence ends: an exception's choice between "End
   after" a number of occurrences and "End by" a date is read from its
   calendar record and written back, and MSPDI's `EnteredByOccurrences` is
   carried rather than guessed from whether the exception has pattern words.
@@ -157,8 +156,8 @@ with every pull request in it. Releases before 0.6.0 are described only there.
 ### Added
 
 - MPX files, the text format Microsoft Project 98 and earlier exported and
-  that many tools still write, are read into the same `Project` model
-  (roadmap #1146 phase 4): `MPX.project(from:)` reads the file creation
+  that many tools still write, are read into the same `Project` model:
+  `MPX.project(from:)` reads the file creation
   record's delimiter and code page (Windows-1252 by default, UTF-8 when
   marked), currency, default and date/time settings, base calendars with
   their hours and exceptions, the project header, and the resource and task
@@ -170,13 +169,13 @@ with every pull request in it. Releases before 0.6.0 are described only there.
   their units and work. Dates follow the plan's date order and separator and
   numbers its decimal separator, and the plan is scheduled after reading as
   an opened plan is.
-- Display on Timeline (#1140): which tasks a plan's timeline shows. Project
+- Display on Timeline: which tasks a plan's timeline shows. Project
   keeps it with the Gantt view's own timeline data rather than in the task's
   record; `ProjectTask.displayOnTimeline` is read from and written back to that
   data in MPP14, and is carried as MSPDI's `DisplayOnTimeline`. Checked against
   the view data in `Corpus/mpp14timephasedsegmentsmanualoffsets.mpp` and with a
   save-and-read-back of a task put on and taken off the timeline.
-- Resource kinds and availability (#1140): a resource's type (`work`,
+- Resource kinds and availability: a resource's type (`work`,
   `material` or `cost`) and a material resource's Material Label are read and
   written in MPP14 and MSPDI. `Resource.availability` holds Project's
   availability table — Available From, Available To and Units — with the gaps
@@ -187,7 +186,7 @@ with every pull request in it. Releases before 0.6.0 are described only there.
   rows in field 276) and `Corpus/mpp14resource.mpp` (Concrete, material,
   label "ton"), and with Project files made through COM that differ in one
   setting.
-- Calendar patterns (#1140): a calendar exception can repeat as Project's
+- Calendar patterns: a calendar exception can repeat as Project's
   daily, weekly, monthly or yearly pattern inside its date range
   (`CalendarException.recurrence`, `CalendarRecurrence`), and a calendar can
   carry named work weeks with their own date range and week
@@ -203,7 +202,7 @@ with every pull request in it. Releases before 0.6.0 are described only there.
 
 ### Added
 
-- Shared resource pools (roadmap #1146 phase 3): a sharer plan's link to its
+- Shared resource pools: a sharer plan's link to its
   pool — the pool's path and whether the pool or the sharer takes precedence —
   is read and written from MPP14 (`Project.sharingLink`, `SharingLink`).
   `Project.sharingResources(from:precedence:)` matches a sharer's resources to
@@ -216,14 +215,14 @@ with every pull request in it. Releases before 0.6.0 are described only there.
   kept when MPPKit writes and reads its own XML, and lives in the `.mpp`
   otherwise.
 - Reading Project 2007 (MPP12) and Project 2000–2003 (MPP9) files through the
-  same `MPP14File` entry point (#29, roadmap #1146 phase 4): the dialect is
+  same `MPP14File` entry point (#29): the dialect is
   chosen from the project storage, and tasks, resources, assignments,
   calendars, links and the project's properties come into the same model.
   MPP12's fixed blocks and field maps follow MPP14's; MPP9 numbers its var-data
   fields on its own. Baselines, outline-code definitions and some of MPP9's
   per-day calendar edits are not read yet, and writing stays MPP14. Checked
   against the MPP12/MPP9 files and their MPP14 equivalents in `Corpus/`.
-- Subprojects and links between projects (#28, #29, roadmap #1146 phase 3):
+- Subprojects and links between projects (#28, #29):
   `ProjectTask.subproject` holds an inserted subproject's file, read-only and
   linked flags, and for an external task its ID and unique ID in the other
   plan, with Project's unique-ID offset kept for expanding it. MPP14 reads and
@@ -235,7 +234,7 @@ with every pull request in it. Releases before 0.6.0 are described only there.
   and links under its insertion task with Project's UID remapping for viewing
   and scheduling. Checked on MPXJ's `mpp14subproject.mpp` and with a master,
   two subprojects and a cross-project link built in Project through COM.
-- Recurring tasks (#28, roadmap #1146): `ProjectTask.recurrence` reads
+- Recurring tasks (#28): `ProjectTask.recurrence` reads
   Project's own pattern from an `.mpp` (the 76-byte recurring data, checked
   byte for byte against the plan Project saved in `Corpus/mpp14recurring.mpp`)
   and from MSPDI's `RecurringData` element, and writes it back unchanged.
@@ -246,8 +245,8 @@ with every pull request in it. Releases before 0.6.0 are described only there.
   day, and the daily working-days-only form counts working days on the
   project calendar. `RecurringTaskTests` checks every pattern against the
   Project-saved plan.
-- Resource calendars in every calculation, as Project uses them (#685,
-  roadmap #1146): a task's work is laid out on its resources' calendars,
+- Resource calendars in every calculation, as Project uses them:
+  a task's work is laid out on its resources' calendars,
   within its own calendar where it has one, so leave and part-time weeks move
   the finish while the duration stays. A task's "Scheduling ignores resource
   calendars" flag is read and written and makes it follow its own calendar,
@@ -268,14 +267,14 @@ with every pull request in it. Releases before 0.6.0 are described only there.
   as the No Later Than constraints do, and with "Tasks will always honor
   their constraint dates" off the links win.
   `Project.constraintConflicts` gives each conflict's task, constraint and the
-  date the links wanted, for the apps to warn with (#685, roadmap #1146).
+  date the links wanted, for the apps to warn with.
 
 ## 0.11.0
 
 ### Added
 
-- Resource levelling, as Project's Level Resources does it (#28, roadmap #1146
-  phase 1): `Project.levelResources(options:)` resolves over-allocations in
+- Resource levelling, as Project's Level Resources does it (#28):
+  `Project.levelResources(options:)` resolves over-allocations in
   ID Only, Standard or Priority Standard order, within available slack, over a
   date range, for committed or proposed bookings, and leaves priority 1000 and
   resources that cannot level alone. It writes the tasks' elapsed-day delays
@@ -283,7 +282,7 @@ with every pull request in it. Releases before 0.6.0 are described only there.
   every delay back to 0. Checked against the plans Project saved in
   `Tests/Files/Levelling`; splitting an assignment whose units are above its
   resource's Max Units is not created yet.
-- Custom field formulas, evaluated as Project evaluates them (roadmap #1146):
+- Custom field formulas, evaluated as Project evaluates them:
   `Formula` parses and evaluates the formula language for a task or a
   resource — field references and renamed fields, string, number and date
   literals, every operator with Project's precedence, and the documented
@@ -323,7 +322,7 @@ with every pull request in it. Releases before 0.6.0 are described only there.
   the `Project` scheduling options and every `ProjectOptions` value (a nil
   value stays unwritten, and an absent element reads as nil), a task's
   Active, early dates and levelling fields, a resource's can-level and
-  booking type, and an assignment's levelling delay (#1140).
+  booking type, and an assignment's levelling delay.
 - Costs for every kind of resource, as Project calculates them: overtime work
   at the overtime rate in force, a material resource's units consumed at its
   rate plus cost per use (a variable rate each day, or a fixed amount once), a
@@ -332,11 +331,11 @@ with every pull request in it. Releases before 0.6.0 are described only there.
   from the file (a changed value is not written yet), and setters change a
   resource's type, max units, table A rates, cost per use and accrual, and a
   task's fixed cost and accrual (`CostCalculationTests`).
-- A task's two earned value inputs, read and written (#1128): its earned
+- A task's two earned value inputs, read and written: its earned
   value method (`ProjectTask.earnedValueMethod`, `nil` for the plan's
   default) and its Physical % Complete (`ProjectTask.physicalPercentComplete`,
   a whole percent, `nil` until set).
-- Earned value as Project calculates it (#1146): `EarnedValue` holds BCWS,
+- Earned value as Project calculates it: `EarnedValue` holds BCWS,
   BCWP, ACWP, SV, CV, SV %, CV %, CPI, SPI, EAC, VAC, TCPI and BAC, and
   `Project.earnedValue` gives them for a task (a summary rolled up from its
   children), an assignment and the whole plan, at the status date and against

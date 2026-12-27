@@ -27,8 +27,8 @@ final class ResourceLoadTests: XCTestCase {
         return p
     }
 
-    /// The week a resource's load is counted in follows the first weekday asked for
-    /// (MPP Studio #1120): Monday by default, Sunday when the person chose it.
+    /// The week a resource's load is counted in follows the first weekday asked for:
+    /// Monday by default, Sunday when the person chose it.
     func testWeeklyLoadStartsOnTheChosenWeekday() {
         // 2 Nov 2026 was a Monday. A task Sunday 8 to Saturday 14 Nov at 100%.
         var p = plan(maxUnits: 1, [])
@@ -42,7 +42,7 @@ final class ResourceLoadTests: XCTestCase {
     }
 
     /// An assignment to a resource or task the plan doesn't have is dropped, the rest kept
-    /// (MPP Studio #1125: the writer refuses one).
+    /// (the writer refuses one).
     func testStrayAssignmentsAreDropped() {
         var p = plan(maxUnits: 1, [(1, 2, 4, 1)])
         p.assignments += [Assignment(taskUID: 1, resourceUID: 4, units: 1), Assignment(taskUID: 99, resourceUID: 1, units: 1)]

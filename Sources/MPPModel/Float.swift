@@ -59,7 +59,7 @@ extension Project {
     /// The working time one assignment's work is done in: its resource's own
     /// calendar, narrowed by the task's where it has one, unless the task
     /// ignores resource calendars (or its duration is elapsed), when the
-    /// task's own calendar applies alone (#685).
+    /// task's own calendar applies alone.
     func assignmentWorkingTime(_ task: ProjectTask, resource: Resource?,
                                taskTimes: (String?) -> WorkingTime,
                                resourceTimes: [Int: WorkingTime]) -> WorkingTime {
@@ -116,7 +116,7 @@ extension Project {
     /// Working time per work resource, by resource uid: its own resolved
     /// calendar, or the project calendar where it has none. A task's calendar
     /// narrows the resource's, so every resource's days matter even when they
-    /// are the project's own (#685).
+    /// are the project's own.
     func resourceCalendarTimes() -> [Int: WorkingTime] {
         var out: [Int: WorkingTime] = [:]
         let byUID = Dictionary(resourceCalendars.map { ($0.uid, $0) }, uniquingKeysWith: { a, _ in a })

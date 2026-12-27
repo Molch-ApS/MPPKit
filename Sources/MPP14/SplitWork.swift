@@ -45,7 +45,7 @@ extension MPP {
             if units == 0 {
                 if work > 0, minutes > 0 { gaps.append(TaskSplit(workMinutes: work, idleMinutes: minutes)) }
             } else {
-                // Capped: damaged ends summed past a 32-bit Int (#978).
+                // Capped: damaged ends summed past a 32-bit Int.
                 work = Swift.min(work + minutes, .tooLarge)
             }
         }

@@ -16,7 +16,7 @@ import Foundation
 import MPPCFB
 import MPPModel
 
-/// Views and tables (#1140): which views a plan offers, what each shows and
+/// Views and tables: which views a plan offers, what each shows and
 /// the tables' columns.
 ///
 /// Views live in `   214/CV_iew`, tables in `   214/CTable`, beside the Gantt

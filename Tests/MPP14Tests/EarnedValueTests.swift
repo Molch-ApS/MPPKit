@@ -12,7 +12,7 @@ import XCTest
 @testable import MPP14
 import MPPModel
 
-/// Earned value as Microsoft Project calculates it (#1146). Every expected
+/// Earned value as Microsoft Project calculates it. Every expected
 /// number below is worked out by hand from the baseline and the progress.
 final class EarnedValueTests: XCTestCase {
     private func d(_ day: Int, _ hour: Int = 0) -> Date { MPPTime.date(2026, 3, day, hour) }
@@ -229,7 +229,7 @@ final class EarnedValueTests: XCTestCase {
     }
 }
 
-/// Earned value against the plans Microsoft Project saved for issue #1146.
+/// Earned value against the plans Microsoft Project saved.
 /// `lab.ps1` builds each scenario in Project and prints its figures; the
 /// plans and `project-results.txt` sit next to it in `Tests/Files/EarnedValue`.
 /// Every printed figure of every task, the project summary and (for

@@ -17,7 +17,7 @@ import Foundation
 /// A date after 31 December 2149, the last one Microsoft Project takes (it
 /// takes 1 January 1984 to 31 December 2149). An `.mpp` can't hold one: its
 /// day numbers end in mid-2163, so a plan past that saved with no tasks, and
-/// one past about 2392 stopped the 32-bit web core (MPP-Studio#1079). Plans
+/// one past about 2392 stopped the 32-bit web core. Plans
 /// are refused with this, in words, where the date comes in and before one is
 /// written.
 public struct DatePastLimit: Error, CustomStringConvertible, Equatable, Sendable {

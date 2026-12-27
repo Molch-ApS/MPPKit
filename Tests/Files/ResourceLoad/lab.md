@@ -1,4 +1,4 @@
-# Resource load lab — issue #685
+# Resource load lab
 
 `lab.ps1` builds the plans for the new resource-load work in the Windows lab and
 prints Microsoft Project's own answers: per resource `Overallocated`, `PeakUnits`

@@ -12,7 +12,7 @@ import XCTest
 @testable import MPP14
 import MPPModel
 
-/// The plans Microsoft Project opened from MPPKit's XML in #1140 and saved
+/// The plans Microsoft Project opened from MPPKit's XML and saved
 /// again as `.mpp`. `project-results.txt` in the same folder is Project's
 /// object model's answer, which every check below follows.
 final class MSPDIFilesTests: XCTestCase {

@@ -42,7 +42,7 @@ import Foundation
 /// with; with the option off, the links win. Of the constraints on a summary
 /// task, Project accepts only Start No Earlier Than (it moves every task under
 /// it) and Finish No Later Than (it caps their late dates without moving them);
-/// it rejects the others, so only those two are handled (#685). Resource
+/// it rejects the others, so only those two are handled. Resource
 /// levelling is not done.
 public enum Scheduler {
     public enum Failure: Error, CustomStringConvertible, Equatable {
@@ -167,7 +167,7 @@ public enum Scheduler {
         // Earlier Than moves every task under it, and a Finish No Later Than
         // caps their late dates (showing the overlap as negative slack) without
         // moving their early dates. It rejects the others with "Invalid
-        // constraint", so those are not read as summary constraints (#685).
+        // constraint", so those are not read as summary constraints.
         var summaryStartFloor: [Int: Date] = [:]
         var summaryFinishCap: [Int: Date] = [:]
         for t in project.tasks where children[t.uid] != nil {
@@ -187,7 +187,7 @@ public enum Scheduler {
         /// as-late-as-possible tasks placed at their late start.
         /// The working minutes each task's levelling delay added to its
         /// start: the backward pass takes them off again, so the delay gives
-        /// no float to the tasks before it (as in Project, #1140).
+        /// no float to the tasks before it (as in Project).
         var delayAdded: [Int: Int] = [:]
         // The start and finish the links and no-earlier constraints alone give
         // each leaf: what a no-later or must constraint, or a summary's, is
@@ -202,7 +202,7 @@ public enum Scheduler {
                 var task = project.tasks[index[uid]!]
                 if let kids = children[uid] {
                     // A manually scheduled summary keeps its own dates over its
-                    // automatic children (#685).
+                    // automatic children.
                     if task.manual, task.start != nil, task.finish != nil {
                         task.summary = true
                         task.earlyStart = task.start
@@ -211,7 +211,7 @@ public enum Scheduler {
                         continue
                     }
                     // An inactive child doesn't widen its summary, unless all
-                    // of them are inactive (#685).
+                    // of them are inactive.
                     let all = kids.map { project.tasks[index[$0]!] }
                     let spans = all.contains(where: \.active) ? all.filter(\.active) : all
                     task.start = spans.compactMap(\.start).min()
@@ -231,7 +231,7 @@ public enum Scheduler {
                 let wt = try time(for: task)
                 // A fixed-duration task's duration is counted in its own
                 // calendar: its resources' calendars decide when the work is
-                // done, not how long the task is (#685).
+                // done, not how long the task is.
                 let spanTime = task.taskType == TaskType.fixedDuration.rawValue
                     ? ownTime(task.calendar) : wt
                 let minutes = durationMinutes(task)
@@ -254,7 +254,7 @@ public enum Scheduler {
                     let pred = project.tasks[index[rel.predUID]!]
                     guard let ps = pred.start, var pf = pred.finish else { continue }
                     // An inactive task passes its links on as if it took no
-                    // time: its successors follow its start (#685).
+                    // time: its successors follow its start.
                     if !pred.active { pf = ps }
                     switch rel.type {
                     case "SS": start = max(start, lagged(ps, rel, sign: 1, wt: lt))
@@ -272,7 +272,7 @@ public enum Scheduler {
                 if let floor = notBefore[uid] { start = max(start, floor) }
                 // A levelling delay moves the start on from where the links and
                 // constraints put it: round the clock for elapsed units, else in
-                // working time (#1140). Thursday 08:00 and 3 elapsed days is
+                // working time. Thursday 08:00 and 3 elapsed days is
                 // Sunday, so Monday 08:00, as in Project.
                 delayAdded[uid] = nil
                 if task.levelingDelay > 0, task.actualStart == nil {
@@ -328,7 +328,7 @@ public enum Scheduler {
                 // the date against the links, and the overlap shows as
                 // negative slack. A summary's Finish No Later Than does not
                 // move its children's early dates; it only caps their late
-                // dates in the backward pass (#685).
+                // dates in the backward pass.
                 if project.honorsConstraintDates, started == nil {
                     var startCap: Date?
                     var finishCap: Date?
@@ -377,7 +377,7 @@ public enum Scheduler {
         func backward() throws {
             // A manual summary's dates can extend past its leaves, so the pass
             // starts from the latest finish anywhere, not only among leaves.
-            // An inactive task doesn't hold the project's finish (#685).
+            // An inactive task doesn't hold the project's finish.
             guard let projectFinish = project.tasks.filter(\.active).compactMap(\.finish).max() else { return }
             var stopDate: [Int: Date] = [:]
             /// For an inactive task: where its links bind it, as if it took no
@@ -414,7 +414,7 @@ public enum Scheduler {
                 var task = project.tasks[index[uid]!]
                 let wt = try time(for: task)
                 // As in the forward pass, a fixed-duration task's span is
-                // counted in its own calendar (#685).
+                // counted in its own calendar.
                 let spanTime = task.taskType == TaskType.fixedDuration.rawValue
                     ? ownTime(task.calendar) : wt
                 // A manually scheduled task keeps its dates, but Project still
@@ -444,7 +444,7 @@ public enum Scheduler {
                 }
                 // An inactive task passes its links' bound on to the tasks
                 // before it, as if it took no time; its own late dates come
-                // from its links as usual (#685).
+                // from its links as usual.
                 if !task.active { passThrough[uid] = min(lf, startCap ?? lf) }
                 // A deadline is a late finish the plan has promised: Project
                 // caps the late finish there, which is how a missed deadline
@@ -460,7 +460,7 @@ public enum Scheduler {
                     }
                     // A summary's Finish No Later Than caps its leaves' late
                     // finishes, as a deadline would; it does not move their
-                    // early dates (#685).
+                    // early dates.
                     if let d = summaryFinishCap[uid] { lf = min(lf, d) }
                 }
                 // Finished work has no float: Project sets its late dates to
@@ -520,7 +520,7 @@ public enum Scheduler {
         // The constraints the links pushed against: the date the links alone
         // wanted, for the apps to warn with. Only while the plan honours them.
         // A summary reports a Finish No Later Than against the latest date its
-        // leaves wanted; Project keeps no other constraint on a summary (#685).
+        // leaves wanted; Project keeps no other constraint on a summary.
         var conflicts: [ConstraintConflict] = []
         if project.honorsConstraintDates {
             for t in project.tasks {

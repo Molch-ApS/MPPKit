@@ -14,7 +14,7 @@ import Foundation
 import MPPModel
 
 /// Task Type, Effort-driven, Work, Duration and assignment Units against the
-/// plans Microsoft Project saved (#702): the file holds Project's own answers,
+/// plans Microsoft Project saved: the file holds Project's own answers,
 /// and recalculating with no edit must leave them alone.
 final class TaskTypeTests: XCTestCase {
     private static let root = URL(fileURLWithPath: #filePath)

@@ -16,8 +16,7 @@ import Foundation
 
 /// Resource levelling, as Microsoft Project's Level Resources does it: delay
 /// tasks so that no resource carries more work at once than its Max Units
-/// allows, and leave the delays on the tasks the way Project saves them (#28,
-/// roadmap #1146 phase 1).
+/// allows, and leave the delays on the tasks the way Project saves them (#28).
 ///
 /// This is Project's dialog in code. It finds over-allocations a day at a time
 /// (Level Period Basis: Day by Day) against each resource's own working time,
@@ -84,7 +83,7 @@ public extension Project {
             tasks[i].preleveledFinish = span.finish
         }
         // One schedule for both the dates levelling reads and the dates it
-        // writes; a file's saved late dates can be stale (#1146).
+        // writes; a file's saved late dates can be stale.
         try Scheduler.schedule(&self)
         levelFrom = options.from
         levelTo = options.to
@@ -101,7 +100,7 @@ public extension Project {
 
         /// The working time of one assignment: its resource's calendar within
         /// the task's own, or the task's alone when it ignores resource
-        /// calendars (#685).
+        /// calendars.
         func assignmentTime(_ task: ProjectTask, _ resource: Resource) -> WorkingTime {
             assignmentWorkingTime(task, resource: resource,
                                   taskTimes: taskTimes, resourceTimes: resourceTimes)
