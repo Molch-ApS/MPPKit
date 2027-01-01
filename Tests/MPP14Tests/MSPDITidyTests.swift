@@ -147,15 +147,15 @@ final class MSPDITidyTests: XCTestCase {
     }
 
     /// Project opens a task that finishes before it starts: the Start stays, and the Finish
-    /// follows from the Duration.
+    /// follows from the Duration, in the task's own calendar where it has one.
     func testAFinishBeforeItsStart() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let r = try MSPDI.reading(Data(contentsOf: root.appendingPathComponent("Tests/Files/MSPDI/finish-before-start.xml")))
-        XCTAssertEqual(r.repairs.repairedFinishes, 3)
+        XCTAssertEqual(r.repairs.repairedFinishes, 4)
         XCTAssertEqual(r.project.tasks.map { $0.start.map(Self.day) ?? "-" },
-                       ["2027-03-01T08:00", "2027-03-11T08:00", "2027-03-16T08:00", "2027-03-19T17:00"])
+                       ["2027-03-01T08:00", "2027-03-11T08:00", "2027-03-16T08:00", "2027-03-19T17:00", "2027-03-22T08:00"])
         XCTAssertEqual(r.project.tasks.map { $0.finish.map(Self.day) ?? "-" },
-                       ["2027-03-05T17:00", "2027-03-15T17:00", "2027-03-16T08:00", "2027-03-21T17:00"])
+                       ["2027-03-05T17:00", "2027-03-15T17:00", "2027-03-16T08:00", "2027-03-21T17:00", "2027-03-25T12:00"])
         let blank = try Data(contentsOf: root.appendingPathComponent("Samples/Blank-Template.mpp"))
         let written = try MPP14Writer(template: [UInt8](blank)).build(r.project)
         let back = try MPP14File(bytes: written).readProject()

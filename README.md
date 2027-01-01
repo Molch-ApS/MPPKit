@@ -461,6 +461,11 @@ Bug reports are very welcome, above all `.mpp` files that MPPKit reads or
 writes wrongly. See [CONTRIBUTING.md](CONTRIBUTING.md), including how to share
 a file without sharing its contents.
 
+## Thanks
+
+Thanks to James ([@cschanhniem](https://github.com/cschanhniem)) for reviewing MPPKit
+and helping build and maintain it.
+
 ## Attribution
 
 The MPP14 format knowledge here is a Swift port of the MIT-licensed
