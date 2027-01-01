@@ -5,6 +5,12 @@ with every pull request in it. Releases before 0.6.0 are described only there.
 
 ## Unreleased
 
+### Added
+
+- `GanttLayout(project:…, plan:)`: the whole plan's first start and last finish, for a
+  project that holds only some of its tasks (a filter). Row 0 then spans the plan, as the
+  project's Start and Finish do. It ended at the last task shown.
+
 ### Fixed
 
 - Project XML with a task that finishes before it starts couldn't be written as .mpp:

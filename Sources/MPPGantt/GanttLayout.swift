@@ -114,8 +114,11 @@ public struct GanttLayout: Sendable {
     ///     not in the project — shows everything, and `0` is the project row.
     ///   - showProjectSummary: include the project summary as row 0. Ignored when
     ///     `focus` is set, because a focus *is* a summary of what it contains.
+    ///   - plan: the whole plan's first start and last finish, when `project`
+    ///     holds only some of its tasks (a filter). Row 0 then spans the plan, as
+    ///     the project's Start and Finish do, not only the tasks shown.
     public init(project: Project, collapsed: Set<Int> = [], focus: Int? = nil,
-                showProjectSummary: Bool = false) {
+                showProjectSummary: Bool = false, plan: ClosedRange<Date>? = nil) {
         // What is on screen. Focusing a phase is a *filter*, and it has to happen
         // here rather than in the view: the chart's range, its row count, its
         // links and its hit testing all derive from this one list, and filtering
@@ -125,8 +128,13 @@ public struct GanttLayout: Sendable {
         let tasks = focusSet.map { set in project.tasks.filter { set.contains($0.uid) } } ?? project.tasks
         let showsProjectRow = showProjectSummary || focus != nil
 
-        let first = tasks.compactMap(\.start).min() ?? project.start
-        let last = tasks.compactMap(\.finish).max() ?? first
+        let shownFirst = tasks.compactMap(\.start).min() ?? project.start
+        let shownLast = tasks.compactMap(\.finish).max() ?? shownFirst
+        // A filtered plan's row 0 still ends where the plan does. A focused
+        // phase's row is the phase.
+        let whole = focusSet == nil ? plan : nil
+        let first = whole.map { min($0.lowerBound, shownFirst) } ?? shownFirst
+        let last = whole.map { max($0.upperBound, shownLast) } ?? shownLast
         let epoch = Self.monday(MPPTime.adding(days: -14, to: first))
         self.epoch = epoch
         func x(_ d: Date?) -> Double? { d.map { $0.timeIntervalSince(epoch) / 60 } }
