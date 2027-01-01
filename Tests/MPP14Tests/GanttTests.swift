@@ -140,6 +140,31 @@ final class GanttTests: XCTestCase {
         XCTAssertTrue(layout.links.contains { $0.predRow == design && $0.succRow == backend })
     }
 
+    /// A filter that keeps only the first phase: row 0 still ends where the
+    /// plan does, given the whole plan's span, and where the shown tasks do
+    /// without it. A focused phase's row is the phase, span or not.
+    func testTheProjectRowOfAFilteredPlanSpansThePlan() throws {
+        let p = SampleProject.make()
+        let plan = try XCTUnwrap(p.tasks.compactMap(\.start).min())...XCTUnwrap(p.tasks.compactMap(\.finish).max())
+        let phase = try XCTUnwrap(p.tasks.first { $0.summary && $0.outlineLevel == 1 })
+        var shown = p
+        shown.tasks = p.tasks.filter { $0.uid == phase.uid || $0.parentUID == phase.uid }
+        let layout = GanttLayout(project: shown, showProjectSummary: true, plan: plan)
+        let row = try XCTUnwrap(layout.rows.first)
+        XCTAssertEqual(row.kind, .projectSummary)
+        XCTAssertEqual(layout.epoch.addingTimeInterval(row.finish * 60), plan.upperBound)
+        XCTAssertEqual(layout.epoch.addingTimeInterval(row.start * 60), plan.lowerBound)
+        XCTAssertGreaterThanOrEqual(layout.range.upperBound, row.finish)
+
+        let without = try XCTUnwrap(GanttLayout(project: shown, showProjectSummary: true).rows.first)
+        let phaseFinish = try XCTUnwrap(phase.finish)
+        XCTAssertLessThan(phaseFinish, plan.upperBound)
+        XCTAssertEqual(GanttLayout(project: shown, showProjectSummary: true).epoch.addingTimeInterval(without.finish * 60), phaseFinish)
+
+        let focused = GanttLayout(project: p, focus: phase.uid, plan: plan)
+        XCTAssertEqual(focused.rows.first.map { focused.epoch.addingTimeInterval($0.finish * 60) }, phaseFinish)
+    }
+
     // MARK: - Timescale
 
     func testTimescaleTiersFollowZoom() {
