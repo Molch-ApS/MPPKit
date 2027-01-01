@@ -422,11 +422,11 @@ public enum MSPDI {
     public static func reading(_ data: Data) throws -> (project: Project, repairs: Repairs) {
         let tree = try XMLTree.parse(data)
         guard tree.name == "Project" else { throw Failure.notMSPDI }
-        let repairs = tidy(tree)
-        return (try project(tree), repairs)
+        var repairs = tidy(tree)
+        return (try project(tree, repairs: &repairs), repairs)
     }
 
-    private static func project(_ tree: XMLTree) throws -> Project {
+    private static func project(_ tree: XMLTree, repairs: inout Repairs) throws -> Project {
         func dateOf(_ s: String?) -> Date? { s.flatMap(parseDate) }
         let start = dateOf(tree["StartDate"]) ?? Date()
         var p = Project(title: tree["Name"] ?? tree["Title"] ?? "Project", start: start)
@@ -694,12 +694,29 @@ public enum MSPDI {
         // A link to a task the file doesn't have, or from a task to itself (a file
         // from another tool didn't open at all), is no link Project holds.
         p.relations.removeAll { $0.predUID == $0.succUID || !taskUIDs.contains($0.predUID) || !taskUIDs.contains($0.succUID) }
+        repairs.repairedFinishes = repairFinishes(&p)
         p.inferSplitGaps()
         // Microsoft Project takes dates to 31 December 2149, and an .mpp holds none later:
         // a calendar's exceptions end there, anything else is refused.
         p.trimCalendarsToLastDate()
         if let past = p.datePastLimit() { throw past }
         return p
+    }
+
+    /// Project opens a task that finishes before it starts by keeping its Start and working the
+    /// Finish out from its Duration; a milestone finishes when it starts. Returns how many.
+    private static func repairFinishes(_ p: inout Project) -> Int {
+        let time = p.workingTimes()
+        var count = 0
+        for i in p.tasks.indices {
+            let t = p.tasks[i]
+            guard let start = t.start, let finish = t.finish, finish < start else { continue }
+            let minutes = t.milestone ? 0 : Int.clamped(t.durationDays * Double(p.minutesPerDay))
+            p.tasks[i].finish = minutes <= 0 ? start
+                : t.isElapsed ? start.addingTimeInterval(Double(minutes) * 60) : time(t).advance(start, minutes: minutes)
+            count += 1
+        }
+        return count
     }
 
     private static func workingTimes(_ node: XMLTree) -> [ClosedRange<Int>] {

@@ -29,6 +29,9 @@ extension MSPDI {
         public var unreadDurations = 0
         /// Per cent complete that couldn't be read: 0.
         public var unreadPercents = 0
+        /// Tasks whose Finish was before their Start: worked out again from the Start and the
+        /// Duration, as Project does.
+        public var repairedFinishes = 0
         public init() {}
         public var isEmpty: Bool { self == Repairs() }
     }

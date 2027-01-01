@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Project xmlns="http://schemas.microsoft.com/project">
+    <Name>Garden</Name>
+    <StartDate>2027-03-01T08:00:00</StartDate>
+    <Tasks>
+        <Task>
+            <UID>1</UID><ID>1</ID><Name>Dig</Name><Manual>0</Manual><OutlineLevel>1</OutlineLevel>
+            <Start>2027-03-01T08:00:00</Start><Finish>2027-03-05T17:00:00</Finish>
+            <Duration>PT40H0M0S</Duration><Milestone>0</Milestone>
+        </Task>
+        <Task>
+            <UID>2</UID><ID>2</ID><Name>Pour</Name><Manual>0</Manual><OutlineLevel>1</OutlineLevel>
+            <!-- Finishes before it starts. Three working days from Thursday end on Monday. -->
+            <Start>2027-03-11T08:00:00</Start><Finish>2027-03-09T17:00:00</Finish>
+            <Duration>PT24H0M0S</Duration><Milestone>0</Milestone>
+        </Task>
+        <Task>
+            <UID>3</UID><ID>3</ID><Name>Inspection</Name><Manual>0</Manual><OutlineLevel>1</OutlineLevel>
+            <Start>2027-03-16T08:00:00</Start><Finish>2027-03-15T17:00:00</Finish>
+            <Duration>PT0H0M0S</Duration><Milestone>1</Milestone>
+        </Task>
+        <Task>
+            <UID>4</UID><ID>4</ID><Name>Cure</Name><Manual>1</Manual><OutlineLevel>1</OutlineLevel>
+            <!-- Two elapsed days, over a weekend. -->
+            <Start>2027-03-19T17:00:00</Start><Finish>2027-03-19T08:00:00</Finish>
+            <Duration>PT48H0M0S</Duration><DurationFormat>8</DurationFormat><Milestone>0</Milestone>
+        </Task>
+    </Tasks>
+</Project>

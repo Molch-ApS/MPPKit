@@ -3,6 +3,14 @@
 Each release is also on [GitHub](https://github.com/Molch-ApS/MPPKit/releases),
 with every pull request in it. Releases before 0.6.0 are described only there.
 
+## Unreleased
+
+### Fixed
+
+- Project XML with a task that finishes before it starts couldn't be written as .mpp:
+  the whole plan was refused. Its Start is kept and its Finish worked out from the
+  Duration, and a milestone finishes when it starts. `Repairs.repairedFinishes` counts them.
+
 ## 0.14.7
 
 ### Added

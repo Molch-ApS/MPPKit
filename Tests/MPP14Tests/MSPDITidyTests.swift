@@ -145,4 +145,20 @@ final class MSPDITidyTests: XCTestCase {
         let p = try read([("<Tasks>", calendar)]).project
         XCTAssertEqual(p.calendar?.week[3], .some([480...960]))
     }
+
+    /// Project opens a task that finishes before it starts: the Start stays, and the Finish
+    /// follows from the Duration.
+    func testAFinishBeforeItsStart() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let r = try MSPDI.reading(Data(contentsOf: root.appendingPathComponent("Tests/Files/MSPDI/finish-before-start.xml")))
+        XCTAssertEqual(r.repairs.repairedFinishes, 3)
+        XCTAssertEqual(r.project.tasks.map { $0.start.map(Self.day) ?? "-" },
+                       ["2027-03-01T08:00", "2027-03-11T08:00", "2027-03-16T08:00", "2027-03-19T17:00"])
+        XCTAssertEqual(r.project.tasks.map { $0.finish.map(Self.day) ?? "-" },
+                       ["2027-03-05T17:00", "2027-03-15T17:00", "2027-03-16T08:00", "2027-03-21T17:00"])
+        let blank = try Data(contentsOf: root.appendingPathComponent("Samples/Blank-Template.mpp"))
+        let written = try MPP14Writer(template: [UInt8](blank)).build(r.project)
+        let back = try MPP14File(bytes: written).readProject()
+        XCTAssertEqual(back.tasks.map(\.finish), r.project.tasks.map(\.finish))
+    }
 }
